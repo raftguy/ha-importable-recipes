@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Send recipe to Home Assistant",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reads the recipe on the page and sends it to the Home Assistant Recipes integration, or saves an import file.",
   "action": { "default_popup": "popup.html", "default_title": "Send recipe to Home Assistant" },
   "permissions": ["activeTab", "scripting", "storage"],

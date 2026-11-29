@@ -66,6 +66,11 @@
   function ingredient(line) {
     line = text(line).replace(/^[-•*]\s*/, "");
     if (!line) return null;
+    // "1 and 1/3", "1-1/2", "1 ½" and the fraction slash "1⁄3" are all one mixed number.
+    line = line.replace(/\u2044/g, "/")
+      .replace(/^(\d+)\s*(?:and|&|\+)\s*(\d+\/\d+|[½¼¾⅓⅔⅛⅜⅝⅞])/i, "$1 $2")
+      .replace(/^(\d+)-(\d+\/\d+)(?=\s)/, "$1 $2")
+      .replace(/^(\d+)\s+and\s+a\s+half\b/i, "$1½");
     const m = LEAD.exec(line);
     if (!m) return line; // no amount: plain text
     let rest = m[2];
