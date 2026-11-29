@@ -18,6 +18,7 @@ PANEL_STATIC_URL = "/recipes_static"
 PANEL_COMPONENT = "recipes-panel"
 
 PHOTO_MAX_SIZE = 1600
+PHOTO_MAX_PIXELS = 50_000_000  # fork: refuse decompression bombs before decoding
 PHOTO_MAX_BYTES = 20 * 1024 * 1024
 MAX_SERVINGS = 50
 EVENT_COOKED = "recipes_cooked"

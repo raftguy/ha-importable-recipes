@@ -488,3 +488,27 @@ async def test_editable_tags(hass: HomeAssistant, setup, hass_ws_client) -> None
     assert (await client.receive_json())["result"]["created"] == ["Soup"]
     soup = [r for r in (await call(hass, "list"))["recipes"] if r["title"] == "Soup"][0]
     assert soup["tags"] == ["dinner"]
+
+
+async def test_photo_view_hardened(hass: HomeAssistant, setup, hass_client_no_auth) -> None:
+    """Fork: photos are served only by exact server-made name, with nosniff and a sandbox CSP."""
+    b64 = base64.b64encode(jpeg_bytes()).decode()
+    recipe = (await call(hass, "save", {**TACOS, "photo_base64": b64}))["recipe"]
+    client = await hass_client_no_auth()
+    resp = await client.get(recipe["photo_url"])
+    assert resp.status == 200
+    assert resp.headers["Content-Type"] == "image/jpeg"
+    assert resp.headers["X-Content-Type-Options"] == "nosniff"
+    assert "sandbox" in resp.headers["Content-Security-Policy"]
+    for bad in ("/api/recipes/photos/..%2Frecipes", "/api/recipes/photos/x.svg", "/api/recipes/photos/" + "0" * 32 + ".jpg"):
+        assert (await client.get(bad)).status in (400, 404)
+
+
+async def test_photo_pixel_cap(hass: HomeAssistant, setup) -> None:
+    """Fork: a huge image is refused from its header, before decoding."""
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("1", (8000, 8000)).save(buf, "PNG")  # 64 MP, tiny file
+    with pytest.raises(Exception):
+        await call(hass, "save", {**TACOS, "photo_base64": base64.b64encode(buf.getvalue()).decode()})

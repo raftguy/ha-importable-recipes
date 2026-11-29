@@ -16,9 +16,8 @@ from .const import (
     DEFAULT_SHOPPING_LIST,
     DOMAIN,
     PANEL_STATIC_URL,
-    PHOTO_URL,
 )
-from .http import PhotoUploadView
+from .http import PhotoUploadView, PhotoView
 from .panel import async_register_panel, async_remove_panel
 from .services import async_register_services
 from .store import RecipeError, RecipeStore
@@ -61,11 +60,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: RecipesConfigEntry) -> b
         hass.data[DOMAIN] = True
         await hass.http.async_register_static_paths(
             [
-                StaticPathConfig(PHOTO_URL, str(store.photo_dir), True),
                 StaticPathConfig(PANEL_STATIC_URL, str(Path(__file__).parent / "frontend"), False),
             ]
         )
         hass.http.register_view(PhotoUploadView())
+        hass.http.register_view(PhotoView(store.photo_dir))
     await async_register_panel(hass, store.panel_title)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))

@@ -7,8 +7,37 @@ from http import HTTPStatus
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 
-from .const import PHOTO_MAX_BYTES, UPLOAD_URL
-from .store import RecipeError
+from .const import PHOTO_MAX_BYTES, PHOTO_URL, UPLOAD_URL
+from .store import _PHOTO_NAME, RecipeError
+
+
+class PhotoView(HomeAssistantView):
+    """Fork: serve recipe photos. Only server-made names, only from the photos folder, never sniffed as anything else.
+
+    No auth, like the static path it replaces: an <img> cannot send a token, and names are random 128-bit ids.
+    """
+
+    url = PHOTO_URL + "/{name}"
+    name = "api:recipes:photos"
+    requires_auth = False
+
+    def __init__(self, photo_dir) -> None:
+        self._dir = photo_dir
+
+    async def get(self, request: web.Request, name: str) -> web.StreamResponse:
+        if not _PHOTO_NAME.match(name):
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        path = self._dir / name  # FileResponse answers 404 if it is gone
+        kind = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}[name.rsplit(".", 1)[1]]
+        return web.FileResponse(
+            path,
+            headers={
+                "Content-Type": kind,
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "Cache-Control": "public, max-age=31536000, immutable",
+            },
+        )
 
 
 class PhotoUploadView(HomeAssistantView):

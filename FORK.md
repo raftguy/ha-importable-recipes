@@ -9,6 +9,7 @@ Changes from upstream:
   from the internet) is removed. Photos come in by upload in the panel or `photo_base64`.
 - Tags: default `breakfast`, `lunch`, `dinner`, `dessert`, `snack`; add or remove tags in the panel settings (`recipes/set_tags`, list returned by `recipes/list` as `tags`). Removing a tag takes it off every recipe.
 - Recipes without a photo show a soft gradient with their initials.
+- Photos: served only by exact server-made name (`<32 hex>.jpg`), with `nosniff` and a sandbox CSP; every upload is re-encoded by Pillow, and images over 50 megapixels are refused before decoding. `photo_url` is only ever `/api/recipes/photos/<name>`.
 - Ingredient groups (Base, Toppings…): optional `group` on each ingredient; heading rows in the editor, headings in the recipe view.
 - Import: `recipes/import` websocket command, `recipes.import` action and an **Import** button in the panel that takes a
   `.json` import file (format in IMPORT.md). Same title = skipped.

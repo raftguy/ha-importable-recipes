@@ -19,6 +19,7 @@ from .const import (
     MAX_SERVINGS,
     PHOTO_DIR,
     PHOTO_MAX_BYTES,
+    PHOTO_MAX_PIXELS,
     PHOTO_MAX_SIZE,
     PHOTO_URL,
     STORAGE_KEY,
@@ -59,7 +60,7 @@ class Recipe:
 
     def as_dict(self) -> dict[str, Any]:
         data = asdict(self)
-        data["photo_url"] = f"{PHOTO_URL}/{self.photo}" if self.photo else None
+        data["photo_url"] = f"{PHOTO_URL}/{self.photo}" if self.photo and _PHOTO_NAME.match(self.photo) else None
         data["ingredients_text"] = [format_ingredient(i) for i in self.ingredients]
         return data
 
@@ -403,12 +404,12 @@ class RecipeStore:
         name = uuid.uuid4().hex
         try:
             from PIL import Image, ImageOps, UnidentifiedImageError
-        except ImportError:  # pragma: no cover - Pillow ships with Home Assistant
-            kind = _sniff(content)
-            (self.photo_dir / f"{name}.{kind}").write_bytes(content)
-            return f"{name}.{kind}"
+        except ImportError as err:  # pragma: no cover - Pillow ships with Home Assistant
+            raise RecipeError("Photos need Pillow") from err  # fork: never store bytes that were not re-encoded
         try:
             image = Image.open(io.BytesIO(content))
+            if image.width * image.height > PHOTO_MAX_PIXELS:  # Fork: checked from the header, before decoding
+                raise RecipeError("The photo has too many pixels (max 50 megapixels)")
             image = ImageOps.exif_transpose(image)
         except (UnidentifiedImageError, OSError) as err:
             raise RecipeError("This file is not a photo") from err
@@ -424,14 +425,3 @@ class RecipeStore:
         path = self.photo_dir / name
         await self.hass.async_add_executor_job(lambda: path.unlink(missing_ok=True))
 
-
-def _sniff(content: bytes) -> str:  # pragma: no cover
-    if content[:3] == b"\xff\xd8\xff":
-        return "jpg"
-    if content[:8] == b"\x89PNG\r\n\x1a\n":
-        return "png"
-    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-        return "webp"
-    if content[:3] == b"GIF":
-        return "gif"
-    raise RecipeError("This file is not a photo")
