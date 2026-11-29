@@ -1,19 +1,29 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/martijnvanonz/ha-recipes/main/docs/logo.png" width="96" alt="Recipes logo">
+  <img src="docs/logo.png" width="96" alt="Recipes logo">
 </p>
 
-<h1 align="center">Recipes for Home Assistant</h1>
-
-<p align="center">
-  Keep your recipes in Home Assistant and put the ingredients on your shopping list with one tap.<br>
-  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS Custom"></a>
-  <img src="https://img.shields.io/github/v/release/martijnvanonz/ha-recipes" alt="Release">
-  <img src="https://img.shields.io/github/actions/workflow/status/martijnvanonz/ha-recipes/tests.yml?label=tests" alt="Tests">
-</p>
+<h1 align="center">Importable Recipes for Home Assistant</h1>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=martijnvanonz&repository=ha-recipes&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS"></a>
+  A fork of <a href="https://github.com/martijnvanonz/ha-recipes">Recipes for Home Assistant</a> by
+  <a href="https://github.com/martijnvanonz">@martijnvanonz</a> (MIT), with meal tags, ingredient groups,
+  an import file format and a browser extension. All credit for the original integration goes to its author;
+  this fork is not maintained or endorsed by them, so please report problems with it here, not upstream.
 </p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=raftguy&repository=ha-importable-recipes&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS"></a>
+</p>
+
+**What this fork adds** (details in [FORK.md](FORK.md)): meal tags (breakfast, lunch, dinner, dessert, snack),
+ingredient groups (Base, Toppings…), an **Import** button that reads a `.json` file ([IMPORT.md](IMPORT.md)),
+a [browser extension](browser-extension/) that turns a recipe web page into an import, and no photo downloads
+from the web by Home Assistant. It keeps the integration domain `recipes`, so it replaces the original in place
+and keeps your saved recipes. Do not install both.
+
+---
+
+The rest of this page is the original README.
 
 ![Recipes overview](docs/screenshots/overview.jpg)
 
@@ -52,12 +62,12 @@
 
 ## Install
 
-[![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=martijnvanonz&repository=ha-recipes&category=integration)
+[![Open your Home Assistant instance and open this repository inside HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=raftguy&repository=ha-importable-recipes&category=integration)
 
 **With HACS (recommended)**
 
 1. In Home Assistant open **HACS → ⋮ → Custom repositories**.
-2. Add `https://github.com/martijnvanonz/ha-recipes` with type **Integration**.
+2. Add `https://github.com/raftguy/ha-importable-recipes` with type **Integration**.
 3. Search for **Recipes**, click **Download** and restart Home Assistant.
 
 **Manually**: copy `custom_components/recipes` into the `custom_components` folder of your configuration and restart.

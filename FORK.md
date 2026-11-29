@@ -1,5 +1,7 @@
 # Fork notes
 
+This is raftguy/ha-importable-recipes, shown in HA as "Importable Recipes". It is not the original and is not maintained by its author.
+
 Forked from https://github.com/martijnvanonz/ha-recipes at ed7dcb8 (v0.7.1, MIT).
 
 Changes from upstream:
