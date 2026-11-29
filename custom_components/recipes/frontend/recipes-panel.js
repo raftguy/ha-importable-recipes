@@ -97,6 +97,8 @@ const STRINGS = {
     tagsLabel: "Tags",
     tagListHelp: "Tags you can put on recipes. Removing a tag takes it off every recipe.",
     tagAdd: "Add tag",
+    allTags: "All tags",
+    addTagShort: "+ Tag",
     tagRemoveAsk: (tag, n) => `Remove "${tag}"? It is on ${n} recipe(s).`,
     tagsSaved: "Tags saved",
     importReplace: (n) => `${n} recipe(s) already exist. Replace them with the imported version?`,
@@ -193,6 +195,8 @@ const STRINGS = {
     tagsLabel: "Labels",
     tagListHelp: "Labels die je aan recepten kunt geven. Een label verwijderen haalt het van alle recepten af.",
     tagAdd: "Label toevoegen",
+    allTags: "Alle labels",
+    addTagShort: "+ Label",
     tagRemoveAsk: (tag, n) => `"${tag}" verwijderen? Het staat op ${n} recept(en).`,
     tagsSaved: "Labels opgeslagen",
     importReplace: (n) => `${n} recept(en) bestaan al. Vervangen door de geïmporteerde versie?`,
@@ -579,6 +583,16 @@ class RecipesPanel extends HTMLElement {
   _onChange(e) {
     if (e.target.id === "photo-input" && e.target.files?.length) this._upload(e.target.files[0]);
     if (e.target.id === "import-input" && e.target.files?.length) this._import(e.target.files[0]);
+    // Fork: tag dropdowns (the tag list can be long).
+    if (e.target.id === "tag-filter") {
+      localStorage.setItem("recipes-tag", e.target.value);
+      this._render();
+    }
+    if (e.target.id === "tag-pick" && e.target.value && this._draft) {
+      const k = e.target.value;
+      this._draft.tags = this._tagList().filter((x) => x === k || this._draft.tags.includes(x));
+      this._render();
+    }
     const idx = e.target.dataset.item;
     if (idx !== undefined) {
       this._dialog.selected[Number(idx)] = e.target.checked;
@@ -1025,7 +1039,8 @@ class RecipesPanel extends HTMLElement {
           .join("")}</div>`
       : "";
     const tags = this._recipes.length > 1
-      ? `<div class="sorts">${this._tagList().map((k) => `<button class="chip ${this._tagFilter === k ? "active" : ""}" data-action="tag-filter" data-tag="${esc(k)}">${esc(this._tagName(k))}</button>`).join("")}</div>`
+      ? `<div class="sorts"><select id="tag-filter" class="tag-select ${this._tagFilter ? "active" : ""}"><option value="">${t.allTags}</option>${this._tagList()
+          .map((k) => `<option value="${esc(k)}" ${this._tagFilter === k ? "selected" : ""}>${esc(this._tagName(k))}</option>`).join("")}</select></div>`
       : "";
     return `${this._plannedHtml()}${search}${sorts}${tags}<div class="grid" id="grid">${this._cardsHtml()}</div>`;
   }
@@ -1168,7 +1183,9 @@ class RecipesPanel extends HTMLElement {
         <label for="f-title">${t.name}</label>
         <input id="f-title" data-field="title" value="${esc(d.title)}" autocomplete="off">
         <label>${t.tagsLabel}</label>
-        <div class="sorts">${this._tagList().map((k) => `<button class="chip ${(d.tags || []).includes(k) ? "active" : ""}" data-action="tag" data-tag="${esc(k)}">${esc(this._tagName(k))}</button>`).join("")}</div>
+        <div class="sorts">${(d.tags || []).map((k) => `<button class="chip active" data-action="tag" data-tag="${esc(k)}">${esc(this._tagName(k))} ✕</button>`).join("")}${
+          this._tagList().some((k) => !(d.tags || []).includes(k)) ? `<select id="tag-pick" class="tag-select"><option value="">${t.addTagShort}</option>${this._tagList()
+            .filter((k) => !(d.tags || []).includes(k)).map((k) => `<option value="${esc(k)}">${esc(this._tagName(k))}</option>`).join("")}</select>` : ""}</div>
         <div class="two-col">
           <div><label for="f-servings">${t.servings}</label>
             <input id="f-servings" data-field="servings" type="number" min="1" max="50" inputmode="numeric" value="${esc(d.servings)}"></div>
@@ -1328,6 +1345,9 @@ const STYLE = `
   .fav-line { color: #e0445e; }
   .round-fav { width: 48px; padding: 0; justify-content: center; }
   .round-fav.on { color: #e0445e; border-color: #e0445e; }
+  .tag-select { font: inherit; padding: 6px 10px; border-radius: 16px; border: 1px solid var(--divider-color);
+    background: var(--card-background-color); color: var(--primary-text-color); }
+  .tag-select.active { border-color: var(--primary-color); color: var(--primary-color); }
   .chip { display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 16px; }
   .chip-sep { width: 1px; background: var(--divider-color); margin: 4px 2px; }
   .card img, .placeholder { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
