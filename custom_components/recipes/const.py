@@ -21,3 +21,4 @@ PHOTO_MAX_SIZE = 1600
 PHOTO_MAX_BYTES = 20 * 1024 * 1024
 MAX_SERVINGS = 50
 EVENT_COOKED = "recipes_cooked"
+TAGS = ("breakfast", "lunch", "dinner", "dessert", "snack")  # fork: fixed meal tags

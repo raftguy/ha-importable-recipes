@@ -15,9 +15,8 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN, EVENT_COOKED, MAX_SERVINGS, PHOTO_MAX_BYTES
+from .const import DOMAIN, EVENT_COOKED, MAX_SERVINGS, PHOTO_MAX_BYTES, TAGS
 from .scaling import format_ingredient, scale_ingredients
 from .shopping import async_add_to_list, select_items
 from .store import RecipeError
@@ -29,7 +28,8 @@ _INGREDIENT = vol.Any(
         {
             vol.Optional("amount"): vol.Any(None, cv.string, vol.Coerce(float)),
             vol.Optional("unit"): vol.Any(None, cv.string),
-            vol.Required("name"): cv.string,
+            vol.Optional("name"): cv.string,  # fork: {"group": "Toppings"} alone starts a group
+            vol.Optional("group"): vol.Any(None, cv.string),
         }
     ),
 )
@@ -43,13 +43,32 @@ SAVE_SCHEMA = vol.Schema(
         vol.Optional("servings"): _SERVINGS,
         vol.Optional("ingredients"): _INGREDIENTS,
         vol.Optional("steps"): _LINES,
-        vol.Exclusive("photo_url", "photo"): cv.url,
         vol.Exclusive("photo_base64", "photo"): cv.string,
         vol.Optional("remove_photo"): cv.boolean,
         vol.Optional("cooked_count"): vol.All(vol.Coerce(int), vol.Range(min=0)),
         vol.Optional("time_minutes"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=0, max=1440))),
         vol.Optional("favorite"): cv.boolean,
         vol.Optional("last_cooked"): vol.Any(None, cv.date),
+        vol.Optional("tags"): vol.All(cv.ensure_list, [vol.All(cv.string, vol.Lower, vol.In(TAGS))]),
+    }
+)
+# Fork: one recipe in an import file (see IMPORT.md). Unknown keys such as source_url are ignored.
+IMPORT_RECIPE = vol.Schema(
+    {
+        vol.Required("title"): cv.string,
+        vol.Optional("servings"): vol.Any(None, _SERVINGS),
+        vol.Optional("ingredients"): _INGREDIENTS,
+        vol.Optional("steps"): _LINES,
+        vol.Optional("photo_base64"): vol.Any(None, cv.string),
+        vol.Optional("time_minutes"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=0, max=1440))),
+        vol.Optional("tags"): vol.All(cv.ensure_list, [vol.All(cv.string, vol.Lower, vol.In(TAGS))]),
+    },
+    extra=vol.REMOVE_EXTRA,
+)
+IMPORT_SCHEMA = vol.Schema(
+    {
+        vol.Required("recipes"): vol.All(cv.ensure_list, [dict]),
+        vol.Optional("replace", default=False): cv.boolean,
     }
 )
 DELETE_SCHEMA = vol.Schema({vol.Required("id"): cv.string})
@@ -87,21 +106,9 @@ def _data(hass: HomeAssistant):
     return get_data(hass)
 
 
-async def _download(hass: HomeAssistant, url: str) -> bytes:
-    session = async_get_clientsession(hass)
-    try:
-        async with session.get(url, timeout=30) as resp:
-            resp.raise_for_status()
-            content = await resp.content.read(PHOTO_MAX_BYTES + 1)
-    except Exception as err:
-        raise RecipeError(f"Could not download the photo: {err}") from err
-    return content
-
-
 async def _photo_from_call(hass: HomeAssistant, data: dict[str, Any]) -> str | None:
     store = _data(hass).store
-    if url := data.get("photo_url"):
-        return await store.async_store_photo(await _download(hass, url))
+    # Fork: no photo_url download. Recipes and photos only come from Home Assistant itself (upload or base64).
     if b64 := data.get("photo_base64"):
         if "," in b64[:100]:  # data URL
             b64 = b64.split(",", 1)[1]
@@ -111,6 +118,34 @@ async def _photo_from_call(hass: HomeAssistant, data: dict[str, Any]) -> str | N
             raise RecipeError("photo_base64 is not valid base64") from err
         return await store.async_store_photo(content)
     return None
+
+
+async def async_import(hass: HomeAssistant, recipes: list[dict[str, Any]], replace: bool = False) -> dict[str, Any]:
+    """Fork: create recipes from an import file. Same title = skipped (or updated with replace)."""
+    store = _data(hass).store
+    created: list[str] = []
+    updated: list[str] = []
+    skipped: list[str] = []
+    errors: list[dict[str, str]] = []
+    for raw in recipes:
+        title = str((raw or {}).get("title") or "?")
+        try:
+            data = IMPORT_RECIPE(raw)
+            data = {k: v for k, v in data.items() if v is not None}
+            title = data["title"].strip()
+            same = [r for r in store.recipes.values() if r.title.strip().lower() == title.lower()]
+            if same and not replace:
+                skipped.append(title)
+                continue
+            photo = await _photo_from_call(hass, data)
+            data.pop("photo_base64", None)
+            if same:
+                data["id"] = same[0].id
+            await store.async_save_recipe(data, photo)
+            (updated if same else created).append(title)
+        except (vol.Invalid, RecipeError, ValueError) as err:
+            errors.append({"title": title, "error": str(err)})
+    return {"created": created, "updated": updated, "skipped": skipped, "errors": errors}
 
 
 def fire_cooked(hass: HomeAssistant, recipe) -> None:
@@ -195,6 +230,10 @@ def async_register_services(hass: HomeAssistant) -> None:
         fire_cooked(hass, recipe)
         return {"recipe": recipe.title, "cooked_count": recipe.cooked_count, "last_cooked": recipe.last_cooked}
 
+    async def import_recipes(call: ServiceCall) -> ServiceResponse:
+        return await async_import(hass, call.data["recipes"], call.data["replace"])
+
+    hass.services.async_register(DOMAIN, "import", import_recipes, IMPORT_SCHEMA, SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "plan", plan, PLAN_SCHEMA)
     hass.services.async_register(DOMAIN, "clear_plan", clear_plan, CLEAR_PLAN_SCHEMA)
     hass.services.async_register(DOMAIN, "mark_cooked", mark_cooked, COOKED_SCHEMA, SupportsResponse.OPTIONAL)

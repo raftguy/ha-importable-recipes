@@ -1,0 +1,131 @@
+// schema.org Recipe (JSON-LD) -> ha-recipes import item. No network here.
+(function (root) {
+  "use strict";
+  const TAGS = ["breakfast", "lunch", "dinner", "dessert", "snack"];
+  const FR = "½¼¾⅓⅔⅛⅜⅝⅞";
+  const ONE = `(?:\\d+\\s*[${FR}]|[${FR}]|\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?)`;
+  const LEAD = new RegExp(`^\\s*(${ONE}(?:\\s*(?:-|–|to)\\s*${ONE})?)\\s+(.*)$`, "i");
+  // HA understands these unicode fractions; map the rest to text.
+  const SIMPLE = { "⅜": "3/8", "⅝": "5/8", "⅞": "7/8" };
+  const UNITS = [
+    "cups?", "c\\.", "tablespoons?", "tbsps?\\.?", "tbs\\.?", "T", "teaspoons?", "tsps?\\.?", "t",
+    "grams?", "g", "kilograms?", "kg", "milliliters?", "millilitres?", "ml", "liters?", "litres?", "l", "dl", "cl",
+    "ounces?", "oz\\.?", "fl\\.? oz\\.?", "pounds?", "lbs?\\.?", "pints?", "quarts?", "qts?\\.?", "gallons?",
+    "pinch(?:es)?", "dash(?:es)?", "cloves?", "cans?", "tins?", "jars?", "packages?", "pkgs?\\.?", "packets?",
+    "slices?", "sticks?", "sprigs?", "bunch(?:es)?", "heads?", "stalks?", "handfuls?", "pieces?",
+  ];
+  const UNIT = new RegExp(`^(${UNITS.join("|")})(?=\\s|$)\\s*(?:of\\s+)?(.*)$`);
+
+  function text(v) {
+    if (v == null) return "";
+    if (Array.isArray(v)) return v.map(text).filter(Boolean).join(", ");
+    if (typeof v === "object") return text(v.text || v.name || "");
+    const s = String(v);
+    const el = root.document ? root.document.createElement("textarea") : null;
+    let out = s.replace(/<[^>]*>/g, " ");
+    if (el) { el.innerHTML = out; out = el.value; }
+    return out.replace(/\s+/g, " ").trim();
+  }
+
+  function isRecipe(node) {
+    const t = node && node["@type"];
+    return t === "Recipe" || (Array.isArray(t) && t.includes("Recipe"));
+  }
+
+  function findRecipes(data, out = []) {
+    if (!data || typeof data !== "object") return out;
+    if (Array.isArray(data)) { data.forEach((d) => findRecipes(d, out)); return out; }
+    if (isRecipe(data)) out.push(data);
+    if (data["@graph"]) findRecipes(data["@graph"], out);
+    if (data.mainEntity) findRecipes(data.mainEntity, out);
+    return out;
+  }
+
+  function minutes(iso) {
+    const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/i.exec(String(iso || "").trim());
+    if (!m) return null;
+    const n = (+m[1] || 0) * 1440 + (+m[2] || 0) * 60 + (+m[3] || 0);
+    return n > 0 && n <= 1440 ? n : null;
+  }
+
+  function servings(y) {
+    const all = Array.isArray(y) ? y : [y];
+    for (const v of all) {
+      const m = /(\d+)/.exec(String(v == null ? "" : v));
+      if (m) return Math.max(1, Math.min(50, +m[1]));
+    }
+    return null;
+  }
+
+  function cleanAmount(a) {
+    a = a.replace(/\s*(?:–|to)\s*/gi, "-").replace(/\s*-\s*/g, "-");
+    a = a.replace(/[⅜⅝⅞]/g, (c) => " " + SIMPLE[c]).replace(/(\d)\s+([½¼¾⅓⅔⅛])/g, "$1$2").trim();
+    return a.replace(/\s+/g, " ");
+  }
+
+  function ingredient(line) {
+    line = text(line).replace(/^[-•*]\s*/, "");
+    if (!line) return null;
+    const m = LEAD.exec(line);
+    if (!m) return line; // no amount: plain text
+    let rest = m[2];
+    let unit = "";
+    const u = UNIT.exec(rest);
+    if (u && u[2]) { unit = u[1].replace(/\.$/, "").replace(/\.\s/, " "); rest = u[2]; }
+    return { amount: cleanAmount(m[1]), unit, name: rest.trim() };
+  }
+
+  function steps(ins, out = []) {
+    if (!ins) return out;
+    if (typeof ins === "string") {
+      const s = text(ins);
+      // One big text block: split on line breaks or numbered sentences.
+      String(ins).split(/\n+|<br\s*\/?>|<\/p>|<\/li>/i).map(text).filter(Boolean)
+        .forEach((x) => out.push(x.replace(/^\d+[.)]\s*/, "")));
+      if (!out.length && s) out.push(s);
+      return out;
+    }
+    if (Array.isArray(ins)) { ins.forEach((i) => steps(i, out)); return out; }
+    if (ins.itemListElement) return steps(ins.itemListElement, out); // HowToSection
+    const s = text(ins.text || ins.name || "");
+    if (s) out.push(s);
+    return out;
+  }
+
+  function guessTags(r) {
+    const words = [text(r.recipeCategory), text(r.keywords), text(r.name)].join(" ").toLowerCase();
+    const rules = [
+      ["breakfast", /breakfast|brunch|pancake|waffle|oatmeal|granola|omelet/],
+      ["lunch", /\blunch|sandwich|salad\b/],
+      ["dinner", /dinner|main (?:course|dish)|entr[eé]e|supper/],
+      ["dessert", /dessert|cake|cookie|brownie|pie\b|pudding|ice cream|tart\b/],
+      ["snack", /snack|appetizer|starter|dip\b/],
+    ];
+    return rules.filter(([, re]) => re.test(words)).map(([t]) => t);
+  }
+
+  function image(r) {
+    let img = r.image;
+    if (Array.isArray(img)) img = img[0];
+    if (img && typeof img === "object") img = img.url || img.contentUrl;
+    return typeof img === "string" ? img : null;
+  }
+
+  function toImport(r, pageUrl) {
+    const time = minutes(r.totalTime) || ((minutes(r.prepTime) || 0) + (minutes(r.cookTime) || 0)) || null;
+    const ing = [].concat(r.recipeIngredient || r.ingredients || []).map(ingredient).filter(Boolean);
+    return {
+      title: text(r.name) || "Untitled recipe",
+      servings: servings(r.recipeYield),
+      time_minutes: time && time <= 1440 ? time : null,
+      tags: guessTags(r),
+      ingredients: ing,
+      steps: steps(r.recipeInstructions),
+      source_url: pageUrl || text(r.url) || null,
+      image_url: image(r),
+    };
+  }
+
+  root.RecipeParse = { findRecipes, toImport, ingredient, steps, minutes, servings, TAGS };
+  if (typeof module !== "undefined") module.exports = root.RecipeParse;
+})(typeof window !== "undefined" ? window : globalThis);

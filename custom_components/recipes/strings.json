@@ -49,10 +49,6 @@
           "name": "Steps",
           "description": "One cooking step per line."
         },
-        "photo_url": {
-          "name": "Photo URL",
-          "description": "Web address of a photo to download."
-        },
         "photo_base64": {
           "name": "Photo (base64)",
           "description": "Photo as base64 text or data URL."
@@ -76,6 +72,10 @@
         "favorite": {
           "name": "Favorite",
           "description": "Mark or unmark the recipe as a favorite of the user who calls this action."
+        },
+        "tags": {
+          "name": "Tags",
+          "description": "Meal tags: breakfast, lunch, dinner, dessert, snack."
         }
       }
     },
@@ -170,6 +170,20 @@
         "date": {
           "name": "Date",
           "description": "Day you made it. Default: today."
+        }
+      }
+    },
+    "import": {
+      "name": "Import recipes",
+      "description": "Create recipes from an import file (the recipes list). A recipe whose title already exists is skipped, unless replace is on.",
+      "fields": {
+        "recipes": {
+          "name": "Recipes",
+          "description": "List of recipes: title, servings, time_minutes, tags, ingredients, steps, optional photo_base64."
+        },
+        "replace": {
+          "name": "Replace",
+          "description": "Update recipes with the same title instead of skipping them."
         }
       }
     }

@@ -1,0 +1,21 @@
+body { width: 360px; margin: 0; font: 14px/1.4 ui-rounded, "Nunito", system-ui, sans-serif; background: #fbf3e4; color: #4a3424; }
+main { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; }
+input, textarea { font: inherit; border: 1px solid #d9c2a0; border-radius: 10px; padding: 6px 9px; background: #fffaf1; color: inherit; }
+textarea { width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; }
+.two { display: flex; gap: 10px; } .two label { flex: 1; } .two input { width: 100%; box-sizing: border-box; }
+.lbl { font-weight: 600; margin-top: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid #d9c2a0; border-radius: 16px; padding: 4px 11px; background: #fffaf1; cursor: pointer; font: inherit; color: inherit; }
+.chip.on { background: #e07a3f; border-color: #e07a3f; color: #fff; }
+.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+#thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; margin-left: auto; }
+#thumb[src=""] { display: none; }
+summary { cursor: pointer; font-weight: 600; }
+details > label, details > button { margin-top: 8px; }
+.buttons { display: flex; gap: 8px; }
+button { font: inherit; border-radius: 12px; border: 1px solid #d9c2a0; background: #fffaf1; padding: 7px 12px; cursor: pointer; color: inherit; }
+button.primary { background: #e07a3f; border-color: #e07a3f; color: #fff; font-weight: 700; flex: 1; }
+button:disabled { opacity: .5; cursor: default; }
+.muted { color: #8a7560; font-weight: 400; }
+.ok { color: #3c7a3a; } .err { color: #b23b2a; }

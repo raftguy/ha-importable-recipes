@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main id="main">
+    <p id="status" class="muted">Looking for a recipe on this page…</p>
+    <section id="recipe" hidden>
+      <label>Title <input id="title"></label>
+      <div class="two">
+        <label>Serves <input id="servings" type="number" min="1" max="50"></label>
+        <label>Minutes <input id="time" type="number" min="0" max="1440"></label>
+      </div>
+      <div class="lbl">Tags</div>
+      <div id="tags" class="chips"></div>
+      <label class="check"><input id="photo" type="checkbox" checked> Include photo <img id="thumb" alt=""></label>
+      <details>
+        <summary id="counts"></summary>
+        <div class="lbl">Ingredients <span class="muted">(one per line; amount first is scaled)</span></div>
+        <textarea id="ing" rows="6"></textarea>
+        <div class="lbl">Steps <span class="muted">(one per line)</span></div>
+        <textarea id="steps" rows="6"></textarea>
+      </details>
+      <div class="buttons">
+        <button id="send" class="primary">Send to Home Assistant</button>
+        <button id="file">Save import file</button>
+      </div>
+    </section>
+    <details id="settingsBox">
+      <summary>Home Assistant settings</summary>
+      <label>Home Assistant URL <input id="haUrl" placeholder="http://homeassistant.local:8123"></label>
+      <label>Long-lived access token <input id="haToken" type="password" placeholder="From your HA profile, Security tab"></label>
+      <button id="saveSettings">Save</button>
+    </details>
+  </main>
+  <script src="parse.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

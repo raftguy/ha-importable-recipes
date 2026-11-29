@@ -49,10 +49,6 @@
           "name": "Bereiding",
           "description": "Eén stap per regel."
         },
-        "photo_url": {
-          "name": "Foto-URL",
-          "description": "Webadres van een foto om te downloaden."
-        },
         "photo_base64": {
           "name": "Foto (base64)",
           "description": "Foto als base64-tekst of data-URL."
@@ -76,6 +72,10 @@
         "favorite": {
           "name": "Favoriet",
           "description": "Maak het recept wel of geen favoriet van de gebruiker die deze actie uitvoert."
+        },
+        "tags": {
+          "name": "Labels",
+          "description": "Maaltijdlabels: breakfast, lunch, dinner, dessert, snack."
         }
       }
     },
@@ -170,6 +170,20 @@
         "date": {
           "name": "Datum",
           "description": "Dag waarop je het maakte. Standaard: vandaag."
+        }
+      }
+    },
+    "import": {
+      "name": "Recepten importeren",
+      "description": "Maak recepten aan uit een importbestand. Een recept met een bestaande titel wordt overgeslagen, tenzij vervangen aan staat.",
+      "fields": {
+        "recipes": {
+          "name": "Recepten",
+          "description": "Lijst met recepten: title, servings, time_minutes, tags, ingredients, steps, optioneel photo_base64."
+        },
+        "replace": {
+          "name": "Vervangen",
+          "description": "Werk recepten met dezelfde titel bij in plaats van ze over te slaan."
         }
       }
     }

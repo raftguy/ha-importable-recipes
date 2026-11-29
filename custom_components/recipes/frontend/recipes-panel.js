@@ -1,6 +1,8 @@
 // Recipes panel for Home Assistant. Plain web component, no build step.
 // Views: list -> detail -> (edit | add-to-shopping-list dialog).
 
+const TAGS = ["breakfast", "lunch", "dinner", "dessert", "snack"]; // fork: meal tags
+
 const STRINGS = {
   en: {
     title: "Recipes",
@@ -44,6 +46,9 @@ const STRINGS = {
     unit: "Unit",
     ingredient: "Ingredient",
     addIngredient: "Ingredient",
+    addGroup: "Group",
+    groupLabel: "Group name",
+    groupPlaceholder: "Group name, like Base or Toppings",
     addStep: "Step",
     stepPlaceholder: (n) => `Step ${n}`,
     remove: "Remove",
@@ -77,6 +82,12 @@ const STRINGS = {
     filterMine: "My favorites",
     filterFav: "All favorites",
     filterQuick: "Quick",
+    tagsLabel: "Tags",
+    tagNames: { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", dessert: "Dessert", snack: "Snack" },
+    importBtn: "Import",
+    importing: "Importing…",
+    importDone: (c, u, s, e) => [c && `${c} added`, u && `${u} updated`, s && `${s} skipped (same name)`, e && `${e} failed`].filter(Boolean).join(" · ") || "Nothing to import",
+    importBad: "This is not a recipe import file",
     favoriteOf: (names) => `Favorite of ${names}`,
     and: "and",
     favorite: "Favorite",
@@ -123,6 +134,9 @@ const STRINGS = {
     unit: "Eenheid",
     ingredient: "Ingrediënt",
     addIngredient: "Ingrediënt",
+    addGroup: "Groep",
+    groupLabel: "Groepsnaam",
+    groupPlaceholder: "Groepsnaam, bijv. Bodem of Topping",
     addStep: "Stap",
     stepPlaceholder: (n) => `Stap ${n}`,
     remove: "Verwijderen",
@@ -156,6 +170,12 @@ const STRINGS = {
     filterMine: "Mijn favorieten",
     filterFav: "Alle favorieten",
     filterQuick: "Snel",
+    tagsLabel: "Labels",
+    tagNames: { breakfast: "Ontbijt", lunch: "Lunch", dinner: "Diner", dessert: "Dessert", snack: "Snack" },
+    importBtn: "Importeren",
+    importing: "Bezig met importeren…",
+    importDone: (c, u, s, e) => [c && `${c} toegevoegd`, u && `${u} bijgewerkt`, s && `${s} overgeslagen (zelfde naam)`, e && `${e} mislukt`].filter(Boolean).join(" · ") || "Niets te importeren",
+    importBad: "Dit is geen importbestand voor recepten",
     favoriteOf: (names) => `Favoriet van ${names}`,
     and: "en",
     favorite: "Favoriet",
@@ -195,6 +215,21 @@ function prettyAmount(text) {
 }
 
 const emptyRow = () => ({ amount: "", unit: "", name: "" });
+// Fork: ingredient groups. In the editor a group is a heading row {heading: true, name};
+// stored, each ingredient under it carries "group".
+const toRows = (ings) => {
+  const rows = [];
+  let g = "";
+  for (const i of ings) {
+    if ((i.group || "") !== g) {
+      g = i.group || "";
+      rows.push({ heading: true, name: g });
+    }
+    const { group, ...rest } = i;
+    rows.push(rest);
+  }
+  return rows;
+};
 
 class RecipesPanel extends HTMLElement {
   constructor() {
@@ -277,7 +312,7 @@ class RecipesPanel extends HTMLElement {
         this._render();
         break;
       case "new":
-        this._draft = { title: "", servings: 2, time_minutes: "", ingredients: [emptyRow()], steps: [""], photo: null, photo_url: null };
+        this._draft = { title: "", servings: 2, time_minutes: "", ingredients: [emptyRow()], steps: [""], photo: null, photo_url: null, tags: [] };
         this._current = null;
         this._view = "edit";
         this._render();
@@ -288,13 +323,14 @@ class RecipesPanel extends HTMLElement {
           id: r.id,
           title: r.title,
           servings: r.servings,
-          ingredients: r.ingredients.length ? r.ingredients.map((i) => ({ ...i })) : [emptyRow()],
+          ingredients: r.ingredients.length ? toRows(r.ingredients) : [emptyRow()],
           steps: r.steps.length ? [...r.steps] : [""],
           photo: r.photo,
           photo_url: r.photo_url,
           cooked_count: r.cooked_count || 0,
           time_minutes: r.time_minutes || "",
           last_cooked: r.last_cooked || "",
+          tags: [...(r.tags || [])],
         };
         this._view = "edit";
         this._render();
@@ -343,6 +379,20 @@ class RecipesPanel extends HTMLElement {
         if (r) this._toggleFav(r);
         break;
       }
+      case "tag": {
+        const d = this._draft;
+        const k = el.dataset.tag;
+        d.tags = d.tags.includes(k) ? d.tags.filter((x) => x !== k) : TAGS.filter((x) => x === k || d.tags.includes(x));
+        this._render();
+        break;
+      }
+      case "tag-filter":
+        localStorage.setItem("recipes-tag", this._tagFilter === el.dataset.tag ? "" : el.dataset.tag);
+        this._render();
+        break;
+      case "import":
+        this.shadowRoot.querySelector("#import-input").click();
+        break;
       case "sort":
         localStorage.setItem("recipes-sort", el.dataset.sort);
         this._render();
@@ -360,6 +410,16 @@ class RecipesPanel extends HTMLElement {
       case "add-ingredient":
         this._addIngredient(this._draft.ingredients.length);
         break;
+      case "add-group": {
+        const rows = this._draft.ingredients;
+        const blank = rows.length === 1 && !rows[0].heading && !rows[0].name && !rows[0].amount;
+        const at = blank ? 0 : rows.length;
+        rows.splice(at, 0, { heading: true, name: "" });
+        if (!blank) rows.push(emptyRow());
+        this._focus = `[data-kind="ing"][data-index="${at}"][data-part="name"]`;
+        this._render();
+        break;
+      }
       case "remove-ingredient":
         this._draft.ingredients.splice(Number(el.dataset.index), 1);
         if (!this._draft.ingredients.length) this._draft.ingredients.push(emptyRow());
@@ -479,6 +539,7 @@ class RecipesPanel extends HTMLElement {
 
   _onChange(e) {
     if (e.target.id === "photo-input" && e.target.files?.length) this._upload(e.target.files[0]);
+    if (e.target.id === "import-input" && e.target.files?.length) this._import(e.target.files[0]);
     const idx = e.target.dataset.item;
     if (idx !== undefined) {
       this._dialog.selected[Number(idx)] = e.target.checked;
@@ -506,6 +567,36 @@ class RecipesPanel extends HTMLElement {
     this._render();
   }
 
+  // Fork: import file = {"format": "ha-recipes-import", "recipes": [...]} or a bare list (see IMPORT.md).
+  async _import(file) {
+    const t = this._t;
+    let list;
+    try {
+      const data = JSON.parse(await file.text());
+      list = Array.isArray(data) ? data : data.recipes;
+      if (!Array.isArray(list)) throw new Error();
+    } catch (err) {
+      this._toast(t.importBad);
+      return;
+    }
+    this._toast(t.importing);
+    const sum = { created: 0, updated: 0, skipped: 0, errors: [] };
+    for (const recipe of list) {
+      // One per message: photos can be big.
+      try {
+        const res = await this._hass.callWS({ type: "recipes/import", recipes: [recipe] });
+        sum.created += res.created.length;
+        sum.updated += res.updated.length;
+        sum.skipped += res.skipped.length;
+        sum.errors.push(...res.errors.map((e) => `${e.title}: ${e.error}`));
+      } catch (err) {
+        sum.errors.push(`${recipe?.title || "?"}: ${err.message || err}`);
+      }
+    }
+    await this._load();
+    this._toast(t.importDone(sum.created, sum.updated, sum.skipped, sum.errors.length) + (sum.errors.length ? ` (${sum.errors[0]})` : ""));
+  }
+
   async _save() {
     const d = this._draft;
     const t = this._t;
@@ -517,13 +608,23 @@ class RecipesPanel extends HTMLElement {
       type: "recipes/save",
       title: d.title.trim(),
       servings: Math.max(1, Math.min(50, parseInt(d.servings, 10) || 1)),
-      ingredients: d.ingredients
-        .map((r) => ({ amount: prettyAmount(r.amount), unit: (r.unit || "").trim(), name: (r.name || "").trim() }))
-        .filter((r) => r.name || r.amount || r.unit),
+      ingredients: (() => {
+        let g = "";
+        const out = [];
+        for (const r of d.ingredients) {
+          if (r.heading) { g = (r.name || "").trim(); continue; }
+          const i = { amount: prettyAmount(r.amount), unit: (r.unit || "").trim(), name: (r.name || "").trim() };
+          if (!(i.name || i.amount || i.unit)) continue;
+          if (g) i.group = g;
+          out.push(i);
+        }
+        return out;
+      })(),
       steps: d.steps.map((s) => s.trim()).filter(Boolean),
       time_minutes: parseInt(d.time_minutes, 10) > 0 ? Math.min(1440, parseInt(d.time_minutes, 10)) : null,
       ...(d.id ? { cooked_count: Math.max(0, parseInt(d.cooked_count, 10) || 0), last_cooked: d.last_cooked || null } : {}),
       photo: d.photo || null,
+      tags: d.tags || [],
     };
     if (d.id) msg.recipe_id = d.id;
     try {
@@ -652,7 +753,9 @@ class RecipesPanel extends HTMLElement {
       : "";
     let right = "";
     if (this._view === "list") {
-      right = `<button class="icon" data-action="settings" aria-label="${t.settings}"><ha-icon icon="mdi:cog"></ha-icon></button>
+      right = `<button class="icon" data-action="import" aria-label="${t.importBtn}" title="${t.importBtn}"><ha-icon icon="mdi:file-import-outline"></ha-icon></button>
+        <input id="import-input" type="file" accept=".json,application/json" hidden>
+        <button class="icon" data-action="settings" aria-label="${t.settings}"><ha-icon icon="mdi:cog"></ha-icon></button>
         <button class="primary small" data-action="new"><ha-icon icon="mdi:plus"></ha-icon><span>${t.new}</span></button>`;
       body = this._listHtml();
     } else if (this._view === "settings") {
@@ -693,10 +796,16 @@ class RecipesPanel extends HTMLElement {
     if (filter === "mine") list = list.filter((r) => this._isMine(r));
     if (filter === "fav") list = list.filter((r) => (r.favorites || []).length);
     if (filter === "quick") list = list.filter((r) => r.time_minutes && r.time_minutes <= 30);
+    const tag = this._tagFilter;
+    if (tag) list = list.filter((r) => (r.tags || []).includes(tag));
     const sort = this._sort;
     if (sort === "most") list.sort((a, b) => (b.cooked_count || 0) - (a.cooked_count || 0) || a.title.localeCompare(b.title));
     if (sort === "oldest") list.sort((a, b) => (a.last_cooked || "").localeCompare(b.last_cooked || "") || a.title.localeCompare(b.title));
     return list;
+  }
+
+  get _tagFilter() {
+    return localStorage.getItem("recipes-tag") || "";
   }
 
   get _filter() {
@@ -759,7 +868,7 @@ class RecipesPanel extends HTMLElement {
           </div>
           <div class="card-text">
             <div class="card-title">${esc(r.title)}</div>
-            <div class="meta">${t.people(r.servings)}${r.time_minutes ? ` · ⏱ ${t.minutes(r.time_minutes)}` : ""} · ${this._cookedLine(r)}</div>
+            <div class="meta">${(r.tags || []).map((k) => t.tagNames[k] + " · ").join("")}${t.people(r.servings)}${r.time_minutes ? ` · ⏱ ${t.minutes(r.time_minutes)}` : ""} · ${this._cookedLine(r)}</div>
             ${this._favNames(r, true) ? `<div class="meta fav-line">❤ ${esc(this._favNames(r, true))}</div>` : ""}
           </div>
         </div>`
@@ -779,7 +888,10 @@ class RecipesPanel extends HTMLElement {
           .map(([k, icon, label]) => `<button class="chip ${this._filter === k ? "active" : ""}" data-action="filter" data-filter="${k}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`)
           .join("")}</div>`
       : "";
-    return `${this._plannedHtml()}${search}${sorts}<div class="grid" id="grid">${this._cardsHtml()}</div>`;
+    const tags = this._recipes.length > 1
+      ? `<div class="sorts">${TAGS.map((k) => `<button class="chip ${this._tagFilter === k ? "active" : ""}" data-action="tag-filter" data-tag="${k}">${t.tagNames[k]}</button>`).join("")}</div>`
+      : "";
+    return `${this._plannedHtml()}${search}${sorts}${tags}<div class="grid" id="grid">${this._cardsHtml()}</div>`;
   }
 
   _plannedHtml() {
@@ -835,7 +947,9 @@ class RecipesPanel extends HTMLElement {
     const t = this._t;
     const r = this._current;
     const ingredients = r.ingredients.length
-      ? `<ul class="ingredients">${r.ingredients_text.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`
+      ? r.ingredients.some((i) => i.group)
+        ? this._groupedHtml(r)
+        : `<ul class="ingredients">${r.ingredients_text.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`
       : `<p class="muted">${t.noIngredients}</p>`;
     const steps = r.steps.length
       ? `<h2>${t.steps}</h2><ol class="steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>`
@@ -847,6 +961,7 @@ class RecipesPanel extends HTMLElement {
         <div class="meta big"><ha-icon icon="mdi:account-group"></ha-icon> ${t.people(r.servings)}
           ${r.time_minutes ? `<ha-icon icon="mdi:timer-outline" class="sep-icon"></ha-icon> ${t.minutes(r.time_minutes)}` : ""}
           <ha-icon icon="mdi:chef-hat" class="sep-icon"></ha-icon> ${this._cookedLine(r)}</div>
+        ${(r.tags || []).length ? `<div class="meta big"><ha-icon icon="mdi:tag-outline"></ha-icon> ${r.tags.map((k) => t.tagNames[k]).join(", ")}</div>` : ""}
         ${this._favNames(r) ? `<div class="meta big fav-line"><ha-icon icon="mdi:heart"></ha-icon> ${esc(t.favoriteOf(this._favNames(r)))}</div>` : ""}
         <div class="actions">
           <button class="primary wide" data-action="open-add" ${r.ingredients.length ? "" : "disabled"}>
@@ -870,6 +985,21 @@ class RecipesPanel extends HTMLElement {
       </div>`;
   }
 
+  _groupedHtml(r) {
+    // Fork: ingredients under their group headings.
+    let html = "";
+    let g = null;
+    r.ingredients.forEach((ing, n) => {
+      if ((ing.group || "") !== g) {
+        if (g !== null) html += "</ul>";
+        g = ing.group || "";
+        html += `${g ? `<h3 class="grp">${esc(g)}</h3>` : ""}<ul class="ingredients">`;
+      }
+      html += `<li>${esc(r.ingredients_text[n])}</li>`;
+    });
+    return html + "</ul>";
+  }
+
   _editHtml() {
     const t = this._t;
     const d = this._draft;
@@ -889,6 +1019,8 @@ class RecipesPanel extends HTMLElement {
         <input id="photo-input" type="file" accept="image/*" hidden>
         <label for="f-title">${t.name}</label>
         <input id="f-title" data-field="title" value="${esc(d.title)}" autocomplete="off">
+        <label>${t.tagsLabel}</label>
+        <div class="sorts">${TAGS.map((k) => `<button class="chip ${(d.tags || []).includes(k) ? "active" : ""}" data-action="tag" data-tag="${k}">${t.tagNames[k]}</button>`).join("")}</div>
         <div class="two-col">
           <div><label for="f-servings">${t.servings}</label>
             <input id="f-servings" data-field="servings" type="number" min="1" max="50" inputmode="numeric" value="${esc(d.servings)}"></div>
@@ -908,7 +1040,13 @@ class RecipesPanel extends HTMLElement {
         <div class="ing-head"><span>${t.amount}</span><span>${t.unit}</span><span>${t.ingredient}</span></div>
         ${d.ingredients
           .map(
-            (row, i) => `
+            (row, i) => row.heading ? `
+          <div class="grp-row">
+            <input data-kind="ing" data-index="${i}" data-part="name" value="${esc(row.name)}" placeholder="${esc(t.groupPlaceholder)}"
+                   autocomplete="off" aria-label="${t.groupLabel}" enterkeyhint="next">
+            <button class="icon small" data-action="remove-ingredient" data-index="${i}" aria-label="${t.remove}">
+              <ha-icon icon="mdi:close"></ha-icon></button>
+          </div>` : `
           <div class="ing-row">
             <input data-kind="ing" data-index="${i}" data-part="amount" value="${esc(row.amount)}" inputmode="decimal"
                    autocomplete="off" aria-label="${t.amount}" enterkeyhint="next">
@@ -921,7 +1059,8 @@ class RecipesPanel extends HTMLElement {
           </div>`
           )
           .join("")}
-        <div class="row"><button class="text" data-action="add-ingredient"><ha-icon icon="mdi:plus"></ha-icon><span>${t.addIngredient}</span></button></div>
+        <div class="row"><button class="text" data-action="add-ingredient"><ha-icon icon="mdi:plus"></ha-icon><span>${t.addIngredient}</span></button>
+          <button class="text" data-action="add-group"><ha-icon icon="mdi:format-header-pound"></ha-icon><span>${t.addGroup}</span></button></div>
         <label>${t.steps}</label>
         ${d.steps
           .map(
@@ -1094,6 +1233,9 @@ const STYLE = `
   .ing-head, .ing-row { display: grid; grid-template-columns: 72px 92px 1fr 36px; gap: 6px; align-items: center; }
   .ing-head { font-size: 12px; color: var(--secondary-text-color); margin-bottom: 4px; padding-left: 2px; }
   .ing-row { margin-bottom: 6px; }
+  .grp-row { display: grid; grid-template-columns: 1fr 36px; gap: 6px; margin: 12px 0 6px; }
+  .form .grp-row input { font-weight: 600; padding: 9px 8px; }
+  h3.grp { font-size: 14px; margin: 12px 0 4px; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
   .form .ing-row input { padding: 9px 8px; min-width: 0; }
   .step-row { display: grid; grid-template-columns: 24px 1fr auto; gap: 6px; align-items: start; margin-bottom: 8px; }
   .step-row .num { font-weight: 500; color: var(--secondary-text-color); padding-top: 11px; text-align: right; }

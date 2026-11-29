@@ -23,10 +23,6 @@ save:
       selector:
         text:
           multiline: true
-    photo_url:
-      selector:
-        text:
-          type: url
     photo_base64:
       selector:
         text:
@@ -54,6 +50,12 @@ save:
     favorite:
       selector:
         boolean:
+    tags:
+      example: '["dinner"]'
+      selector:
+        select:
+          multiple: true
+          options: [breakfast, lunch, dinner, dessert, snack]
 delete:
   fields:
     id:
@@ -128,3 +130,14 @@ mark_cooked:
     date:
       selector:
         date:
+import:
+  fields:
+    recipes:
+      required: true
+      example: '[{"title": "Pancakes", "servings": 4, "tags": ["breakfast"], "ingredients": ["200 g flour", "2 eggs"], "steps": ["Mix.", "Fry."]}]'
+      selector:
+        object:
+    replace:
+      default: false
+      selector:
+        boolean:

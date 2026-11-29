@@ -23,6 +23,7 @@ from .const import (
     PHOTO_URL,
     STORAGE_KEY,
     STORAGE_VERSION,
+    TAGS,
 )
 from .scaling import (
     AmountError,
@@ -54,12 +55,24 @@ class Recipe:
     last_cooked: str | None = None  # local date, YYYY-MM-DD
     time_minutes: int | None = None  # total cooking time
     favorites: list[str] = field(default_factory=list)  # HA user ids
+    tags: list[str] = field(default_factory=list)  # fork: subset of TAGS
 
     def as_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["photo_url"] = f"{PHOTO_URL}/{self.photo}" if self.photo else None
         data["ingredients_text"] = [format_ingredient(i) for i in self.ingredients]
         return data
+
+
+def clean_tags(value: Any) -> list[str]:
+    """Keep known meal tags, in TAGS order. Accepts a list or comma text."""
+    if isinstance(value, str):
+        value = value.split(",")
+    wanted = {str(t).strip().lower() for t in (value or [])}
+    unknown = wanted - set(TAGS) - {""}
+    if unknown:
+        raise RecipeError("Unknown tag: " + ", ".join(sorted(unknown)))
+    return [t for t in TAGS if t in wanted]
 
 
 def lines(value: Any) -> list[str]:
@@ -75,18 +88,34 @@ def lines(value: Any) -> list[str]:
     return out
 
 
+_HEADING = re.compile(r"^\s*(?:#+\s*(?P<a>.+?)|(?P<b>[^\d½¼¾⅓⅔⅛\s][^:]{0,40}):)\s*$")
+
+
 def ingredients(value: Any) -> list[dict[str, str]]:
-    """Accept ingredient objects {amount, unit, name}, text lines, or a multi-line string.
+    """Accept ingredient objects {amount, unit, name[, group]}, text lines, or a multi-line string.
 
     Objects are stored as given (the amount must be a number). Text lines only get
     a leading number split off; the unit is never guessed.
+    Fork: groups ("Base", "Toppings"). An ingredient may carry "group"; a {"group": ...} object
+    without a name, or a text line like "## Toppings" / "Toppings:", starts a group for what follows.
     """
     if value is None:
         return []
     items = value.splitlines() if isinstance(value, str) else list(value)
     out: list[dict[str, str]] = []
+    current = ""
+
+    def add(ing: dict[str, str], group: Any = None) -> None:
+        group = current if group is None else str(group or "").strip()
+        if group:
+            ing["group"] = group
+        out.append(ing)
+
     for item in items:
         if isinstance(item, dict):
+            if "group" in item and not str(item.get("name") or "").strip() and item.get("amount") in (None, ""):
+                current = str(item.get("group") or "").strip()
+                continue
             name = str(item.get("name") or "").strip()
             unit = str(item.get("unit") or "").strip()
             raw_amount = item.get("amount")
@@ -100,10 +129,13 @@ def ingredients(value: Any) -> list[dict[str, str]]:
                 raise RecipeError(
                     f"'{raw_amount}' is not an amount for {name}; use a number like 2, 0,5, 1/2 or ½"
                 ) from err
-            out.append({"amount": amount, "unit": unit, "name": name})
+            add({"amount": amount, "unit": unit, "name": name}, item.get("group"))
         else:
             for line in lines([str(item)]):
-                out.append(ingredient_from_text(line))
+                if m := _HEADING.match(line):
+                    current = (m["a"] or m["b"]).strip()
+                    continue
+                add(ingredient_from_text(line))
     return out
 
 
@@ -289,6 +321,8 @@ class RecipeStore:
             recipe.ingredients = ingredients(data["ingredients"])
         if "steps" in data:
             recipe.steps = lines(data["steps"])
+        if "tags" in data:
+            recipe.tags = clean_tags(data["tags"])
         if "time_minutes" in data:
             minutes = data["time_minutes"]
             if minutes in (None, "", 0):

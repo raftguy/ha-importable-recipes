@@ -8,10 +8,10 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
-from .const import MAX_SERVINGS
+from .const import MAX_SERVINGS, TAGS
 from .panel import async_register_panel, default_title
 from .scaling import format_ingredient, scale_ingredients
-from .services import fire_cooked
+from .services import async_import, fire_cooked
 from .shopping import async_add_to_list
 from .store import RecipeError
 
@@ -83,13 +83,14 @@ async def ws_set_list(hass, connection, msg) -> None:
         vol.Optional("title"): str,
         vol.Optional("servings"): _SERVINGS,
         vol.Optional("ingredients"): [
-            vol.Schema({vol.Optional("amount"): str, vol.Optional("unit"): str, vol.Required("name"): str})
+            vol.Schema({vol.Optional("amount"): str, vol.Optional("unit"): str, vol.Required("name"): str, vol.Optional("group"): str})
         ],
         vol.Optional("steps"): [str],
         vol.Optional("photo"): vol.Any(str, None),
         vol.Optional("cooked_count"): vol.All(int, vol.Range(min=0)),
         vol.Optional("time_minutes"): vol.Any(None, vol.All(int, vol.Range(min=0, max=1440))),
         vol.Optional("last_cooked"): vol.Any(None, str),
+        vol.Optional("tags"): [vol.In(TAGS)],
     }
 )
 @websocket_api.async_response
@@ -98,7 +99,7 @@ async def ws_save(hass, connection, msg) -> None:
     store = _data(hass).store
     data = {
         k: msg[k]
-        for k in ("title", "servings", "ingredients", "steps", "cooked_count", "last_cooked", "time_minutes")
+        for k in ("title", "servings", "ingredients", "steps", "cooked_count", "last_cooked", "time_minutes", "tags")
         if k in msg
     }
     if "recipe_id" in msg:
@@ -207,7 +208,16 @@ async def ws_favorite(hass, connection, msg) -> None:
     connection.send_result(msg["id"], {"recipe": recipe.as_dict()})
 
 
+@websocket_api.websocket_command(
+    {vol.Required("type"): "recipes/import", vol.Required("recipes"): [dict], vol.Optional("replace", default=False): bool}
+)
+@websocket_api.async_response
+@_handle_errors
+async def ws_import(hass, connection, msg) -> None:
+    connection.send_result(msg["id"], await async_import(hass, msg["recipes"], msg["replace"]))
+
+
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
-    for command in (ws_list, ws_save, ws_delete, ws_scale, ws_add, ws_set_list, ws_plan, ws_set_panel_title, ws_favorite):
+    for command in (ws_list, ws_save, ws_delete, ws_scale, ws_add, ws_set_list, ws_plan, ws_set_panel_title, ws_favorite, ws_import):
         websocket_api.async_register_command(hass, command)

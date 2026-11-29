@@ -170,10 +170,10 @@ async def test_photo_base64(hass: HomeAssistant, setup) -> None:
         await call(hass, "save", {**TACOS, "photo_base64": base64.b64encode(b"not an image").decode()})
 
 
-async def test_photo_url(hass: HomeAssistant, setup, aioclient_mock) -> None:
-    aioclient_mock.get("https://example.com/taco.jpg", content=jpeg_bytes((800, 600)))
-    recipe = (await call(hass, "save", {**TACOS, "photo_url": "https://example.com/taco.jpg"}))["recipe"]
-    assert recipe["photo"].endswith(".jpg")
+async def test_photo_url_refused(hass: HomeAssistant, setup) -> None:
+    """Fork: photos never come from the internet."""
+    with pytest.raises(Exception):
+        await call(hass, "save", {**TACOS, "photo_url": "https://example.com/taco.jpg"})
 
 
 async def test_websocket_and_upload(hass: HomeAssistant, setup, hass_ws_client, hass_client) -> None:
@@ -405,3 +405,57 @@ async def test_time_and_favorites(hass: HomeAssistant, setup, hass_ws_client, ha
 
     await ws.send_json({"id": 4, "type": "recipes/save", "recipe_id": recipe["id"], "time_minutes": 40})
     assert (await ws.receive_json())["result"]["recipe"]["time_minutes"] == 40
+
+
+async def test_tags_and_import(hass: HomeAssistant, setup, hass_ws_client) -> None:
+    """Fork: meal tags and the import file."""
+    resp = await call(hass, "save", {**TACOS, "tags": ["Dinner", "lunch"]})
+    assert resp["recipe"]["tags"] == ["lunch", "dinner"]  # known tags, fixed order
+    with pytest.raises(vol.Invalid):
+        await call(hass, "save", {"title": "X", "tags": ["brunch"]})
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "recipes/import",
+            "recipes": [
+                {"title": "Taco wraps", "servings": 2},  # same title: skipped
+                {"title": "Pancakes", "servings": 4, "tags": ["breakfast"], "ingredients": [{"amount": "200", "unit": "g", "name": "flour"}, "a pinch of salt"],
+                 "steps": ["Mix.", "Fry."], "time_minutes": 20, "source_url": "ignored"},
+                {"servings": 2},  # no title
+            ],
+        }
+    )
+    result = (await client.receive_json())["result"]
+    assert result["created"] == ["Pancakes"]
+    assert result["skipped"] == ["Taco wraps"]
+    assert len(result["errors"]) == 1
+    pancakes = [r for r in (await call(hass, "list"))["recipes"] if r["title"] == "Pancakes"][0]
+    assert pancakes["tags"] == ["breakfast"]
+    assert pancakes["ingredients"][0] == {"amount": "200", "unit": "g", "name": "flour"}
+    assert pancakes["ingredients"][1] == {"amount": "", "unit": "", "name": "a pinch of salt"}
+    assert pancakes["time_minutes"] == 20
+
+    resp = await call(hass, "import", {"recipes": [{"title": "pancakes", "servings": 6}], "replace": True})
+    assert resp["updated"] == ["pancakes"]
+
+
+async def test_ingredient_groups(hass: HomeAssistant, setup, hass_ws_client) -> None:
+    """Fork: ingredient groups survive save, text headings and scaling."""
+    resp = await call(hass, "save", {"title": "Pizza", "servings": 2, "ingredients": [
+        {"group": "Base"}, {"amount": "250", "unit": "g", "name": "flour"},
+        {"amount": "1", "name": "egg", "group": ""},
+        "Toppings:", "100 g cheese", "## Sauce", "2 tomatoes",
+    ]})
+    ings = resp["recipe"]["ingredients"]
+    assert ings[0] == {"amount": "250", "unit": "g", "name": "flour", "group": "Base"}
+    assert ings[1] == {"amount": "1", "unit": "", "name": "egg"}
+    assert ings[2]["group"] == "Toppings" and ings[2]["amount"] == "100"
+    assert ings[3] == {"amount": "2", "unit": "", "name": "tomatoes", "group": "Sauce"}
+    assert resp["recipe"]["ingredients_text"][0] == "250 g flour"
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "recipes/scale", "recipe_id": resp["recipe"]["id"], "servings": 4})
+    scaled = (await client.receive_json())["result"]["ingredients"]
+    assert scaled[0] == {"amount": "500", "unit": "g", "name": "flour", "group": "Base"}
