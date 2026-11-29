@@ -30,6 +30,7 @@ _INGREDIENT = vol.Any(
             vol.Optional("unit"): vol.Any(None, cv.string),
             vol.Optional("name"): cv.string,  # fork: {"group": "Toppings"} alone starts a group
             vol.Optional("group"): vol.Any(None, cv.string),
+            vol.Optional("alt"): vol.Any(None, vol.Schema({vol.Optional("amount"): vol.Any(None, cv.string, vol.Coerce(float)), vol.Optional("unit"): vol.Any(None, cv.string)})),
         }
     ),
 )

@@ -80,8 +80,8 @@
     return { amount: cleanAmount(m[1]), unit, sys: system(unit) };
   }
 
-  // units: "" keeps the line as written; "us" or "metric" picks that one when the site gives both.
-  function ingredient(line, units = "") {
+  // Fork: when the site gives both unit systems ("1 cup (240 ml) milk"), keep the other one as alt.
+  function ingredient(line) {
     line = text(line).replace(/^[-•*]\s*/, "");
     if (!line) return null;
     // "1 and 1/3", "1-1/2", "1 ½" and the fraction slash "1⁄3" are all one mixed number.
@@ -99,36 +99,35 @@
     let unit = "";
     const u = UNIT.exec(rest);
     if (u && u[2]) { unit = u[1].replace(/\.$/, "").replace(/\.\s/, " "); rest = u[2]; }
-    let amount = cleanAmount(m[1]);
+    const amount = cleanAmount(m[1]);
     const sys = system(unit);
-    if (sys && units) {
-      // "(320ml) warm water", "/ 1 1/4 cup chocolate", "[1 ¼ cups] dark chocolate", or "butter (6 tbsp)" at the end.
-      // "/ 1 1/4 cup chocolate": take the longest run of words after the slash that is a measure.
+    const other = (x) => x && x.sys && sys && x.sys !== sys;
+    if (alt && !other(alt)) { rest = `(${alt.amount} ${alt.unit}) ${rest}`; alt = null; }
+    if (sys && !alt) {
+      // "/ 1 1/4 cup chocolate": the longest run of words after the slash that is a measure.
       const slash = /^\/\s*/.exec(rest);
       if (slash) {
         const words = rest.slice(slash[0].length).split(/\s+/);
         for (let n = Math.min(4, words.length - 1); n >= 1 && !alt; n--) {
           const x = measure(words.slice(0, n).join(" "));
-          if (x && x.sys && x.sys !== sys) { alt = x; rest = words.slice(n).join(" "); }
+          if (other(x)) { alt = x; rest = words.slice(n).join(" "); }
         }
       }
-      const patterns = [/^[\[(]\s*([^\])]+?)\s*[\])]\s*/, /\s*[\[(]\s*([^\])]+?)\s*[\])]\s*$/];
-      for (const re of patterns) {
+      // "(320ml) warm water", "[1 ¼ cups] dark chocolate", "butter (6 tbsp)", "(8 fl oz / 240 ml)".
+      for (const re of [/^[\[(]\s*([^\])]+?)\s*[\])]\s*/, /\s*[\[(]\s*([^\])]+?)\s*[\])]\s*$/, /\s*[\[(]\s*([^\])]+?)\s*[\])]/]) {
         if (alt) break;
         const x = re.exec(rest);
-        if (x && measure(x[1]) && measure(x[1]).sys && measure(x[1]).sys !== sys) {
-          alt = measure(x[1]);
+        if (!x) continue;
+        const parts = x[1].split(/\s*(?:\/|,|;|\bor\b|=)\s*/).map(measure).filter(other);
+        if (parts.length) {
+          alt = parts[0];
           rest = (rest.slice(0, x.index) + " " + rest.slice(x.index + x[0].length)).trim();
         }
       }
-      if (alt && alt.sys && alt.sys !== sys && alt.sys === units) {
-        amount = alt.amount;
-        unit = alt.unit;
-      }
-    } else if (alt && !units) {
-      rest = `${rest} (${alt.amount} ${alt.unit})`;
     }
-    return { amount, unit, name: rest.replace(/\s+/g, " ").replace(/^,\s*/, "").trim() };
+    const out = { amount, unit, name: rest.replace(/\s+/g, " ").replace(/^,\s*|,\s*$/g, "").trim() };
+    if (alt) out.alt = { amount: alt.amount, unit: alt.unit };
+    return out;
   }
 
   function steps(ins, out = []) {
@@ -176,7 +175,6 @@
       time_minutes: time && time <= 1440 ? time : null,
       tags: guessTags(r),
       ingredients: ing,
-      raw_ingredients: [].concat(r.recipeIngredient || r.ingredients || []).map(text).filter(Boolean),
       steps: steps(r.recipeInstructions),
       source_url: pageUrl || text(r.url) || null,
       image_url: image(r),

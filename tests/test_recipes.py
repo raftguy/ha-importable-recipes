@@ -459,3 +459,11 @@ async def test_ingredient_groups(hass: HomeAssistant, setup, hass_ws_client) -> 
     await client.send_json({"id": 1, "type": "recipes/scale", "recipe_id": resp["recipe"]["id"], "servings": 4})
     scaled = (await client.receive_json())["result"]["ingredients"]
     assert scaled[0] == {"amount": "500", "unit": "g", "name": "flour", "group": "Base"}
+
+    # Fork: the other unit system is kept and scaled too.
+    resp = await call(hass, "save", {"title": "Bread", "servings": 1, "ingredients": [
+        {"amount": "1 1/3", "unit": "cups", "name": "water", "alt": {"amount": "320", "unit": "ml"}}]})
+    assert resp["recipe"]["ingredients"][0]["alt"] == {"amount": "320", "unit": "ml"}
+    await client.send_json({"id": 2, "type": "recipes/scale", "recipe_id": resp["recipe"]["id"], "servings": 2})
+    scaled = (await client.receive_json())["result"]["ingredients"]
+    assert scaled[0]["amount"] == "2⅔" and scaled[0]["alt"] == {"amount": "640", "unit": "ml"}

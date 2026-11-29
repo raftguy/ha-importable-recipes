@@ -129,7 +129,17 @@ def ingredients(value: Any) -> list[dict[str, str]]:
                 raise RecipeError(
                     f"'{raw_amount}' is not an amount for {name}; use a number like 2, 0,5, 1/2 or ½"
                 ) from err
-            add({"amount": amount, "unit": unit, "name": name}, item.get("group"))
+            ing = {"amount": amount, "unit": unit, "name": name}
+            # Fork: the same amount in the other unit system, as the source gave it ({"amount": "320", "unit": "ml"}).
+            alt = item.get("alt")
+            if isinstance(alt, dict) and str(alt.get("unit") or "").strip():
+                try:
+                    alt_amount = normalize_amount(alt.get("amount"))
+                except AmountError:
+                    alt_amount = ""
+                if alt_amount:
+                    ing["alt"] = {"amount": alt_amount, "unit": str(alt["unit"]).strip()}
+            add(ing, item.get("group"))
         else:
             for line in lines([str(item)]):
                 if m := _HEADING.match(line):

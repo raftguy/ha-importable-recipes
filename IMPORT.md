@@ -30,6 +30,8 @@ or call the `recipes.import` action with the same `recipes` list.
 - Only `title` is required. A bare list (`[ {...}, {...} ]`) works too.
 - Ingredient groups (like Base and Toppings): give an ingredient `"group": "Toppings"`, or put
   `{"group": "Toppings"}` (or a text line `"Toppings:"` / `"## Toppings"`) before the ingredients of that group.
+- Both unit systems: add `"alt": {"amount": "320", "unit": "ml"}` to an ingredient whose source also gives the
+  other system. The tablet's US/Metric toggle shows whichever fits; scaling scales both.
 - `tags`: any of `breakfast`, `lunch`, `dinner`, `dessert`, `snack`.
 - `ingredients`: objects (`amount` must be a number like `2`, `0.5`, `½`, `1 1/2`, `2-3`; it is what gets
   scaled) or plain text lines (only a leading number becomes the amount).

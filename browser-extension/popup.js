@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const P = window.RecipeParse;
 let recipe = null; // parsed import item
 let tags = [];
-let cfg = {}; // haUrl, haToken, units (read at start so the click can ask for access right away)
+let cfg = {}; // haUrl, haToken (read at start so the click can ask for access right away)
 
 function status(msg, cls = "muted") {
   const el = $("status");
@@ -21,7 +21,9 @@ function grabJsonLd() {
 }
 
 function ingLine(i) {
-  return typeof i === "string" ? i : [i.amount, i.unit, i.name].filter(Boolean).join(" ");
+  if (typeof i === "string") return i;
+  const alt = i.alt ? `(${i.alt.amount} ${i.alt.unit})` : "";
+  return [i.amount, i.unit, alt, i.name].filter(Boolean).join(" ");
 }
 
 function renderTags() {
@@ -44,8 +46,7 @@ function fill(r) {
   $("title").value = r.title;
   $("servings").value = r.servings || "";
   $("time").value = r.time_minutes || "";
-  $("units").value = cfg.units ?? "us";
-  fillIngredients();
+  $("ing").value = r.ingredients.map(ingLine).join("\n");
   $("steps").value = r.steps.join("\n");
   $("counts").textContent = `${r.ingredients.length} ingredients · ${r.steps.length} steps (check or edit)`;
   $("thumb").src = r.image_url || "";
@@ -56,18 +57,6 @@ function fill(r) {
   $("status").hidden = true;
 }
 
-function fillIngredients() {
-  const units = $("units").value;
-  const raw = recipe.raw_ingredients && recipe.raw_ingredients.length ? recipe.raw_ingredients : recipe.ingredients.map(ingLine);
-  $("ing").value = raw.map((l) => P.ingredient(l, units)).filter(Boolean).map(ingLine).join("\n");
-}
-
-$("units").onchange = () => {
-  cfg.units = $("units").value;
-  chrome.storage.local.set({ units: cfg.units });
-  if (recipe) fillIngredients();
-};
-
 function item() {
   const lines = (id) => $(id).value.split("\n").map((s) => s.trim()).filter(Boolean);
   const n = (id) => parseInt($(id).value, 10) || null;
@@ -76,7 +65,7 @@ function item() {
     servings: n("servings") ? Math.max(1, Math.min(50, n("servings"))) : null,
     time_minutes: n("time") ? Math.min(1440, n("time")) : null,
     tags,
-    ingredients: lines("ing").map((l) => P.ingredient(l, $("units").value)).filter(Boolean),
+    ingredients: lines("ing").map(P.ingredient).filter(Boolean),
     steps: lines("steps"),
     source_url: recipe.source_url,
   };
@@ -173,7 +162,7 @@ $("saveSettings").onclick = async () => {
 };
 
 (async function init() {
-  const s = (cfg = await chrome.storage.local.get(["haUrl", "haToken", "units"]));
+  const s = (cfg = await chrome.storage.local.get(["haUrl", "haToken"]));
   $("haUrl").value = s.haUrl || "";
   $("haToken").value = s.haToken || "";
   if (!s.haUrl) $("settingsBox").open = true;

@@ -676,6 +676,7 @@ class RecipesPanel extends HTMLElement {
           const i = { amount: prettyAmount(r.amount), unit: (r.unit || "").trim(), name: (r.name || "").trim() };
           if (!(i.name || i.amount || i.unit)) continue;
           if (g) i.group = g;
+          if (r.alt && r.alt.unit) i.alt = { amount: String(r.alt.amount || ""), unit: r.alt.unit }; // fork: kept as imported
           out.push(i);
         }
         return out;
@@ -1011,7 +1012,7 @@ class RecipesPanel extends HTMLElement {
     const ingredients = r.ingredients.length
       ? r.ingredients.some((i) => i.group)
         ? this._groupedHtml(r)
-        : `<ul class="ingredients">${r.ingredients_text.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`
+        : `<ul class="ingredients">${r.ingredients_text.map((i, n) => `<li>${esc(i)}${this._altHtml(r.ingredients[n])}</li>`).join("")}</ul>`
       : `<p class="muted">${t.noIngredients}</p>`;
     const steps = r.steps.length
       ? `<h2>${t.steps}</h2><ol class="steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>`
@@ -1047,6 +1048,11 @@ class RecipesPanel extends HTMLElement {
       </div>`;
   }
 
+  _altHtml(ing) {
+    // Fork: the other unit system, when the source gave one.
+    return ing && ing.alt && ing.alt.unit ? ` <span class="muted">(${esc(`${ing.alt.amount} ${ing.alt.unit}`.trim())})</span>` : "";
+  }
+
   _groupedHtml(r) {
     // Fork: ingredients under their group headings.
     let html = "";
@@ -1057,7 +1063,7 @@ class RecipesPanel extends HTMLElement {
         g = ing.group || "";
         html += `${g ? `<h3 class="grp">${esc(g)}</h3>` : ""}<ul class="ingredients">`;
       }
-      html += `<li>${esc(r.ingredients_text[n])}</li>`;
+      html += `<li>${esc(r.ingredients_text[n])}${this._altHtml(ing)}</li>`;
     });
     return html + "</ul>";
   }

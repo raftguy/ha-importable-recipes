@@ -13,19 +13,12 @@
         <label>Serves <input id="servings" type="number" min="1" max="50"></label>
         <label>Minutes <input id="time" type="number" min="0" max="1440"></label>
       </div>
-      <label class="row">Units when the site gives both
-        <select id="units">
-          <option value="us">US (cups, tbsp, oz)</option>
-          <option value="metric">Metric (g, ml)</option>
-          <option value="">As written</option>
-        </select>
-      </label>
       <div class="lbl">Tags</div>
       <div id="tags" class="chips"></div>
       <label class="check"><input id="photo" type="checkbox" checked> Include photo <img id="thumb" alt=""></label>
       <details>
         <summary id="counts"></summary>
-        <div class="lbl">Ingredients <span class="muted">(one per line; amount first is scaled)</span></div>
+        <div class="lbl">Ingredients <span class="muted">(one per line; amount first is scaled; "(240 ml)" after the unit is the other unit system)</span></div>
         <textarea id="ing" rows="6"></textarea>
         <div class="lbl">Steps <span class="muted">(one per line)</span></div>
         <textarea id="steps" rows="6"></textarea>

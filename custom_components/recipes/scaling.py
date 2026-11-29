@@ -99,4 +99,10 @@ def scale_ingredients(ingredients: list[dict[str, str]], servings: int | None, t
     if not servings or not target or servings == target:
         return [dict(i) for i in ingredients]
     factor = target / servings
-    return [{**i, "amount": scale_amount(i.get("amount", ""), factor)} for i in ingredients]
+    out = []
+    for i in ingredients:
+        scaled = {**i, "amount": scale_amount(i.get("amount", ""), factor)}
+        if isinstance(i.get("alt"), dict):  # fork: other unit system scales too
+            scaled["alt"] = {**i["alt"], "amount": scale_amount(i["alt"].get("amount", ""), factor)}
+        out.append(scaled)
+    return out

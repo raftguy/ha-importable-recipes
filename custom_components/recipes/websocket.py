@@ -83,7 +83,8 @@ async def ws_set_list(hass, connection, msg) -> None:
         vol.Optional("title"): str,
         vol.Optional("servings"): _SERVINGS,
         vol.Optional("ingredients"): [
-            vol.Schema({vol.Optional("amount"): str, vol.Optional("unit"): str, vol.Required("name"): str, vol.Optional("group"): str})
+            vol.Schema({vol.Optional("amount"): str, vol.Optional("unit"): str, vol.Required("name"): str, vol.Optional("group"): str,
+                       vol.Optional("alt"): vol.Schema({vol.Optional("amount"): str, vol.Optional("unit"): str})})
         ],
         vol.Optional("steps"): [str],
         vol.Optional("photo"): vol.Any(str, None),
