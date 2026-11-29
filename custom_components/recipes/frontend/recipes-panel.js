@@ -88,6 +88,9 @@ const STRINGS = {
     importing: "Importing…",
     importDone: (c, u, s, e) => [c && `${c} added`, u && `${u} updated`, s && `${s} skipped (same name)`, e && `${e} failed`].filter(Boolean).join(" · ") || "Nothing to import",
     importBad: "This is not a recipe import file",
+    exportBtn: "Export",
+    exporting: "Exporting…",
+    exported: (n) => (n === 1 ? "Exported 1 recipe" : `Exported ${n} recipes`),
     favoriteOf: (names) => `Favorite of ${names}`,
     and: "and",
     favorite: "Favorite",
@@ -176,6 +179,9 @@ const STRINGS = {
     importing: "Bezig met importeren…",
     importDone: (c, u, s, e) => [c && `${c} toegevoegd`, u && `${u} bijgewerkt`, s && `${s} overgeslagen (zelfde naam)`, e && `${e} mislukt`].filter(Boolean).join(" · ") || "Niets te importeren",
     importBad: "Dit is geen importbestand voor recepten",
+    exportBtn: "Exporteren",
+    exporting: "Bezig met exporteren…",
+    exported: (n) => (n === 1 ? "1 recept geëxporteerd" : `${n} recepten geëxporteerd`),
     favoriteOf: (names) => `Favoriet van ${names}`,
     and: "en",
     favorite: "Favoriet",
@@ -390,6 +396,10 @@ class RecipesPanel extends HTMLElement {
         localStorage.setItem("recipes-tag", this._tagFilter === el.dataset.tag ? "" : el.dataset.tag);
         this._render();
         break;
+      case "export":
+        // List view: what is shown (search and filters apply). Detail view: this recipe.
+        this._export(this._view === "detail" && this._current ? [this._current] : this._filtered());
+        break;
       case "import":
         this.shadowRoot.querySelector("#import-input").click();
         break;
@@ -597,6 +607,56 @@ class RecipesPanel extends HTMLElement {
     this._toast(t.importDone(sum.created, sum.updated, sum.skipped, sum.errors.length) + (sum.errors.length ? ` (${sum.errors[0]})` : ""));
   }
 
+  // Fork: export in the import format (IMPORT.md), photos included, so it can be imported again.
+  async _export(recipes) {
+    const t = this._t;
+    if (!recipes.length) return;
+    this._toast(t.exporting);
+    const photo = async (url) => {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) return null;
+        const blob = await resp.blob();
+        return await new Promise((ok) => {
+          const fr = new FileReader();
+          fr.onload = () => ok(fr.result);
+          fr.onerror = () => ok(null);
+          fr.readAsDataURL(blob);
+        });
+      } catch (err) {
+        return null;
+      }
+    };
+    const out = [];
+    for (const r of recipes) {
+      const item = {
+        title: r.title,
+        servings: r.servings,
+        time_minutes: r.time_minutes || null,
+        tags: r.tags || [],
+        ingredients: r.ingredients,
+        steps: r.steps,
+      };
+      if (r.photo_url) {
+        const data = await photo(r.photo_url);
+        if (data) item.photo_base64 = data;
+      }
+      out.push(item);
+    }
+    const data = { format: "ha-recipes-import", version: 1, exported: new Date().toISOString(), recipes: out };
+    const name = recipes.length === 1
+      ? recipes[0].title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "recipe"
+      : `recipes-${new Date().toISOString().slice(0, 10)}`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    a.download = `${name}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    this._toast(t.exported(out.length));
+  }
+
   async _save() {
     const d = this._draft;
     const t = this._t;
@@ -753,7 +813,8 @@ class RecipesPanel extends HTMLElement {
       : "";
     let right = "";
     if (this._view === "list") {
-      right = `<button class="icon" data-action="import" aria-label="${t.importBtn}" title="${t.importBtn}"><ha-icon icon="mdi:file-import-outline"></ha-icon></button>
+      right = `<button class="icon" data-action="export" aria-label="${t.exportBtn}" title="${t.exportBtn}"><ha-icon icon="mdi:file-export-outline"></ha-icon></button>
+        <button class="icon" data-action="import" aria-label="${t.importBtn}" title="${t.importBtn}"><ha-icon icon="mdi:file-import-outline"></ha-icon></button>
         <input id="import-input" type="file" accept=".json,application/json" hidden>
         <button class="icon" data-action="settings" aria-label="${t.settings}"><ha-icon icon="mdi:cog"></ha-icon></button>
         <button class="primary small" data-action="new"><ha-icon icon="mdi:plus"></ha-icon><span>${t.new}</span></button>`;
@@ -765,7 +826,8 @@ class RecipesPanel extends HTMLElement {
     } else if (this._view === "detail" && this._current) {
       left = `<button class="icon" data-action="back" aria-label="${t.back}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>`;
       title = esc(this._current.title);
-      right = `<button class="icon" data-action="edit" aria-label="${t.edit}"><ha-icon icon="mdi:pencil"></ha-icon></button>`;
+      right = `<button class="icon" data-action="export" aria-label="${t.exportBtn}" title="${t.exportBtn}"><ha-icon icon="mdi:file-export-outline"></ha-icon></button>
+        <button class="icon" data-action="edit" aria-label="${t.edit}"><ha-icon icon="mdi:pencil"></ha-icon></button>`;
       body = this._detailHtml();
     } else if (this._view === "edit") {
       left = `<button class="icon" data-action="back" aria-label="${t.back}"><ha-icon icon="mdi:close"></ha-icon></button>`;

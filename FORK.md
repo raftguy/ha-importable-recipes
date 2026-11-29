@@ -11,6 +11,7 @@ Changes from upstream:
 - Ingredient groups (Base, Toppings…): optional `group` on each ingredient; heading rows in the editor, headings in the recipe view.
 - Import: `recipes/import` websocket command, `recipes.import` action and an **Import** button in the panel that takes a
   `.json` import file (format in IMPORT.md). Same title = skipped.
+- Export: a button on the list (exports what's shown) and on a recipe page (that recipe). The file uses the import format, photos included.
 - `browser-extension/`: Chrome extension that turns a recipe web page into an import (sends it to HA or saves the file).
 
 A wall display can read recipes over its existing HA websocket (`recipes/list`) and loads photos from
