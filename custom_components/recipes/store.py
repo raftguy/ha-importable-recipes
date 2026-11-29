@@ -64,15 +64,15 @@ class Recipe:
         return data
 
 
-def clean_tags(value: Any) -> list[str]:
-    """Keep known meal tags, in TAGS order. Accepts a list or comma text."""
+def clean_tags(value: Any, known: Any = TAGS) -> list[str]:
+    """Keep known tags, in the tag list's order. Accepts a list or comma text."""
     if isinstance(value, str):
         value = value.split(",")
     wanted = {str(t).strip().lower() for t in (value or [])}
-    unknown = wanted - set(TAGS) - {""}
+    unknown = wanted - set(known) - {""}
     if unknown:
         raise RecipeError("Unknown tag: " + ", ".join(sorted(unknown)))
-    return [t for t in TAGS if t in wanted]
+    return [t for t in known if t in wanted]
 
 
 def lines(value: Any) -> list[str]:
@@ -168,6 +168,7 @@ class RecipeStore:
         self.user_lists: dict[str, str] = {}  # HA user id -> to-do entity
         self.planned: dict[str, Any] | None = None  # {"recipe_id", "servings", "since"}
         self.panel_title: str | None = None  # sidebar name; None = default for the server language
+        self.tags: list[str] = list(TAGS)  # Fork: the tag list, editable in the panel
         self.photo_dir = Path(hass.config.path(PHOTO_DIR))
         self._listeners: list[Callable[[], None]] = []
 
@@ -193,6 +194,7 @@ class RecipeStore:
         self.user_lists = dict(data.get("user_lists", {}))
         self.planned = data.get("planned")
         self.panel_title = data.get("panel_title")
+        self.tags = list(data.get("tags") or TAGS)
         if self.planned and self.planned.get("recipe_id") not in self.recipes:
             self.planned = None
         await self.hass.async_add_executor_job(lambda: self.photo_dir.mkdir(exist_ok=True))
@@ -204,6 +206,7 @@ class RecipeStore:
                 "user_lists": self.user_lists,
                 "planned": self.planned,
                 "panel_title": self.panel_title,
+                "tags": self.tags,
             }
         )
         self._changed()
@@ -270,6 +273,23 @@ class RecipeStore:
         await self._async_save()
         return recipe
 
+    async def async_set_tags(self, tags: list[str]) -> None:
+        """Fork: replace the tag list. A removed tag is taken off every recipe."""
+        clean: list[str] = []
+        for tag in tags:
+            tag = str(tag).strip().lower()
+            if not tag or tag in clean:
+                continue
+            if len(tag) > 24 or "," in tag:
+                raise RecipeError(f"Tag '{tag}' is too long or has a comma")
+            clean.append(tag)
+        if len(clean) > 30:
+            raise RecipeError("At most 30 tags")
+        self.tags = clean
+        for recipe in self.recipes.values():
+            recipe.tags = [t for t in clean if t in recipe.tags]
+        await self._async_save()
+
     async def async_set_panel_title(self, title: str | None) -> None:
         title = (title or "").strip() or None
         if title and len(title) > 40:
@@ -332,7 +352,7 @@ class RecipeStore:
         if "steps" in data:
             recipe.steps = lines(data["steps"])
         if "tags" in data:
-            recipe.tags = clean_tags(data["tags"])
+            recipe.tags = clean_tags(data["tags"], self.tags)
         if "time_minutes" in data:
             minutes = data["time_minutes"]
             if minutes in (None, "", 0):

@@ -7,7 +7,8 @@ Forked from https://github.com/martijnvanonz/ha-recipes at ed7dcb8 (v0.7.1, MIT)
 Changes from upstream:
 - Recipes and photos only come from Home Assistant: the `photo_url` option of `recipes.save` (which downloaded a photo
   from the internet) is removed. Photos come in by upload in the panel or `photo_base64`.
-- Meal tags: `breakfast`, `lunch`, `dinner`, `dessert`, `snack` (`tags` on save, chips in the editor, a tag filter in the list).
+- Tags: default `breakfast`, `lunch`, `dinner`, `dessert`, `snack`; add or remove tags in the panel settings (`recipes/set_tags`, list returned by `recipes/list` as `tags`). Removing a tag takes it off every recipe.
+- Recipes without a photo show a soft gradient with their initials.
 - Ingredient groups (Base, Toppings…): optional `group` on each ingredient; heading rows in the editor, headings in the recipe view.
 - Import: `recipes/import` websocket command, `recipes.import` action and an **Import** button in the panel that takes a
   `.json` import file (format in IMPORT.md). Same title = skipped.

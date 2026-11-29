@@ -32,7 +32,7 @@ or call the `recipes.import` action with the same `recipes` list.
   `{"group": "Toppings"}` (or a text line `"Toppings:"` / `"## Toppings"`) before the ingredients of that group.
 - Both unit systems: add `"alt": {"amount": "320", "unit": "ml"}` to an ingredient whose source also gives the
   other system. The tablet's US/Metric toggle shows whichever fits; scaling scales both.
-- `tags`: any of `breakfast`, `lunch`, `dinner`, `dessert`, `snack`.
+- `tags`: tags from your tag list (default `breakfast`, `lunch`, `dinner`, `dessert`, `snack`). Tags not in the list are dropped. If a recipe already exists, the panel asks whether to replace it.
 - `ingredients`: objects (`amount` must be a number like `2`, `0.5`, `½`, `1 1/2`, `2-3`; it is what gets
   scaled) or plain text lines (only a leading number becomes the amount).
 - `photo_base64` is optional (base64 or a data URL). HA never downloads anything from the web.

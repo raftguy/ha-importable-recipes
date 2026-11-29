@@ -16,7 +16,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, EVENT_COOKED, MAX_SERVINGS, PHOTO_MAX_BYTES, TAGS
+from .const import DOMAIN, EVENT_COOKED, MAX_SERVINGS, PHOTO_MAX_BYTES
 from .scaling import format_ingredient, scale_ingredients
 from .shopping import async_add_to_list, select_items
 from .store import RecipeError
@@ -50,7 +50,7 @@ SAVE_SCHEMA = vol.Schema(
         vol.Optional("time_minutes"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=0, max=1440))),
         vol.Optional("favorite"): cv.boolean,
         vol.Optional("last_cooked"): vol.Any(None, cv.date),
-        vol.Optional("tags"): vol.All(cv.ensure_list, [vol.All(cv.string, vol.Lower, vol.In(TAGS))]),
+        vol.Optional("tags"): vol.All(cv.ensure_list, [vol.All(cv.string, vol.Lower)]),
     }
 )
 # Fork: one recipe in an import file (see IMPORT.md). Unknown keys such as source_url are ignored.
@@ -62,7 +62,7 @@ IMPORT_RECIPE = vol.Schema(
         vol.Optional("steps"): _LINES,
         vol.Optional("photo_base64"): vol.Any(None, cv.string),
         vol.Optional("time_minutes"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=0, max=1440))),
-        vol.Optional("tags"): vol.All(cv.ensure_list, [vol.All(cv.string, vol.Lower, vol.In(TAGS))]),
+        vol.Optional("tags"): vol.All(cv.ensure_list, [vol.All(cv.string, vol.Lower)]),
     },
     extra=vol.REMOVE_EXTRA,
 )
@@ -133,6 +133,8 @@ async def async_import(hass: HomeAssistant, recipes: list[dict[str, Any]], repla
         try:
             data = IMPORT_RECIPE(raw)
             data = {k: v for k, v in data.items() if v is not None}
+            if "tags" in data:  # tags not in the tag list are dropped, not an error
+                data["tags"] = [t for t in data["tags"] if t in store.tags]
             title = data["title"].strip()
             same = [r for r in store.recipes.values() if r.title.strip().lower() == title.lower()]
             if same and not replace:

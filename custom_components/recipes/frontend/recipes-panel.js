@@ -1,7 +1,19 @@
 // Recipes panel for Home Assistant. Plain web component, no build step.
 // Views: list -> detail -> (edit | add-to-shopping-list dialog).
 
-const TAGS = ["breakfast", "lunch", "dinner", "dessert", "snack"]; // fork: meal tags
+const TAGS = ["breakfast", "lunch", "dinner", "dessert", "snack"]; // fork: default tags (the list is editable)
+
+// Fork: a soft gradient with initials for recipes without a photo (same hash as the display).
+function placeholderStyle(title) {
+  let h = 0;
+  for (const c of String(title || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const hue = h % 360;
+  return `background: linear-gradient(135deg, hsl(${hue}, 45%, 82%), hsl(${(hue + 40) % 360}, 45%, 70%))`;
+}
+function initials(title) {
+  const words = String(title || "").split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+/u, "")).filter((w) => w && !/^(a|an|the)$/i.test(w));
+  return words.slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+}
 
 const STRINGS = {
   en: {
@@ -83,6 +95,11 @@ const STRINGS = {
     filterFav: "All favorites",
     filterQuick: "Quick",
     tagsLabel: "Tags",
+    tagListHelp: "Tags you can put on recipes. Removing a tag takes it off every recipe.",
+    tagAdd: "Add tag",
+    tagRemoveAsk: (tag, n) => `Remove "${tag}"? It is on ${n} recipe(s).`,
+    tagsSaved: "Tags saved",
+    importReplace: (n) => `${n} recipe(s) already exist. Replace them with the imported version?`,
     tagNames: { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", dessert: "Dessert", snack: "Snack" },
     importBtn: "Import",
     importing: "Importing…",
@@ -174,6 +191,11 @@ const STRINGS = {
     filterFav: "Alle favorieten",
     filterQuick: "Snel",
     tagsLabel: "Labels",
+    tagListHelp: "Labels die je aan recepten kunt geven. Een label verwijderen haalt het van alle recepten af.",
+    tagAdd: "Label toevoegen",
+    tagRemoveAsk: (tag, n) => `"${tag}" verwijderen? Het staat op ${n} recept(en).`,
+    tagsSaved: "Labels opgeslagen",
+    importReplace: (n) => `${n} recept(en) bestaan al. Vervangen door de geïmporteerde versie?`,
     tagNames: { breakfast: "Ontbijt", lunch: "Lunch", dinner: "Diner", dessert: "Dessert", snack: "Snack" },
     importBtn: "Importeren",
     importing: "Bezig met importeren…",
@@ -283,6 +305,7 @@ class RecipesPanel extends HTMLElement {
       this._lists = { current: res.shopping_list, own: res.own_shopping_list, def: res.default_shopping_list };
       this._planned = res.planned;
       this._panelTitle = { value: res.panel_title, def: res.default_panel_title };
+      this._tags = res.tags || TAGS;
       this._users = res.users || {};
       this._userId = res.user_id;
       if (this._current) this._current = this._recipes.find((r) => r.id === this._current.id) || null;
@@ -365,6 +388,12 @@ class RecipesPanel extends HTMLElement {
         this._view = "settings";
         this._render();
         break;
+      case "tag-remove":
+        this._removeTag(el.dataset.tag);
+        break;
+      case "tag-add":
+        this._addTag();
+        break;
       case "save-panel-title":
         this._savePanelTitle();
         break;
@@ -388,7 +417,7 @@ class RecipesPanel extends HTMLElement {
       case "tag": {
         const d = this._draft;
         const k = el.dataset.tag;
-        d.tags = d.tags.includes(k) ? d.tags.filter((x) => x !== k) : TAGS.filter((x) => x === k || d.tags.includes(x));
+        d.tags = d.tags.includes(k) ? d.tags.filter((x) => x !== k) : this._tagList().filter((x) => x === k || d.tags.includes(x));
         this._render();
         break;
       }
@@ -603,6 +632,18 @@ class RecipesPanel extends HTMLElement {
         sum.errors.push(`${recipe?.title || "?"}: ${err.message || err}`);
       }
     }
+    if (sum.skipped && confirm(t.importReplace(sum.skipped))) {
+      sum.updated += sum.skipped;
+      for (const recipe of list) {
+        try {
+          const res = await this._hass.callWS({ type: "recipes/import", recipes: [recipe], replace: true });
+          sum.skipped -= res.updated.length;
+        } catch (err) {
+          sum.errors.push(`${recipe?.title || "?"}: ${err.message || err}`);
+        }
+      }
+      sum.updated -= sum.skipped;
+    }
     await this._load();
     this._toast(t.importDone(sum.created, sum.updated, sum.skipped, sum.errors.length) + (sum.errors.length ? ` (${sum.errors[0]})` : ""));
   }
@@ -727,6 +768,38 @@ class RecipesPanel extends HTMLElement {
     } catch (err) {
       this._toast(err.message || String(err));
     }
+  }
+
+  _tagList() {
+    return this._tags || TAGS;
+  }
+
+  _tagName(k) {
+    return this._t.tagNames[k] || k.charAt(0).toUpperCase() + k.slice(1);
+  }
+
+  async _setTags(tags) {
+    try {
+      const res = await this._hass.callWS({ type: "recipes/set_tags", tags });
+      this._tags = res.tags;
+      await this._load();
+      this._toast(this._t.tagsSaved);
+    } catch (err) {
+      this._toast(err.message || String(err));
+    }
+    this._render();
+  }
+
+  _addTag() {
+    const input = this.shadowRoot.getElementById("tag-new");
+    const tag = (input?.value || "").trim().toLowerCase();
+    if (tag && !this._tagList().includes(tag)) this._setTags([...this._tagList(), tag]);
+  }
+
+  _removeTag(tag) {
+    const n = this._recipes.filter((r) => (r.tags || []).includes(tag)).length;
+    if (n && !confirm(this._t.tagRemoveAsk(this._tagName(tag), n))) return;
+    this._setTags(this._tagList().filter((x) => x !== tag));
   }
 
   async _savePanelTitle() {
@@ -925,13 +998,13 @@ class RecipesPanel extends HTMLElement {
         (r) => `
         <div class="card" role="button" tabindex="0" data-action="open" data-id="${esc(r.id)}">
           <div class="card-img">
-            ${r.photo_url ? `<img src="${esc(r.photo_url)}" alt="" loading="lazy">` : `<div class="placeholder"><ha-icon icon="mdi:silverware-fork-knife"></ha-icon></div>`}
+            ${r.photo_url ? `<img src="${esc(r.photo_url)}" alt="" loading="lazy">` : `<div class="placeholder" style="${placeholderStyle(r.title)}"><span>${esc(initials(r.title))}</span></div>`}
             <button class="fav ${this._isMine(r) ? "on" : ""}" data-action="fav" data-id="${esc(r.id)}" aria-label="${t.favorite}">
               <ha-icon icon="${this._isMine(r) ? "mdi:heart" : "mdi:heart-outline"}"></ha-icon></button>
           </div>
           <div class="card-text">
             <div class="card-title">${esc(r.title)}</div>
-            <div class="meta">${(r.tags || []).map((k) => t.tagNames[k] + " · ").join("")}${t.people(r.servings)}${r.time_minutes ? ` · ⏱ ${t.minutes(r.time_minutes)}` : ""} · ${this._cookedLine(r)}</div>
+            <div class="meta">${(r.tags || []).map((k) => esc(this._tagName(k)) + " · ").join("")}${t.people(r.servings)}${r.time_minutes ? ` · ⏱ ${t.minutes(r.time_minutes)}` : ""} · ${this._cookedLine(r)}</div>
             ${this._favNames(r, true) ? `<div class="meta fav-line">❤ ${esc(this._favNames(r, true))}</div>` : ""}
           </div>
         </div>`
@@ -952,7 +1025,7 @@ class RecipesPanel extends HTMLElement {
           .join("")}</div>`
       : "";
     const tags = this._recipes.length > 1
-      ? `<div class="sorts">${TAGS.map((k) => `<button class="chip ${this._tagFilter === k ? "active" : ""}" data-action="tag-filter" data-tag="${k}">${t.tagNames[k]}</button>`).join("")}</div>`
+      ? `<div class="sorts">${this._tagList().map((k) => `<button class="chip ${this._tagFilter === k ? "active" : ""}" data-action="tag-filter" data-tag="${esc(k)}">${esc(this._tagName(k))}</button>`).join("")}</div>`
       : "";
     return `${this._plannedHtml()}${search}${sorts}${tags}<div class="grid" id="grid">${this._cardsHtml()}</div>`;
   }
@@ -995,6 +1068,13 @@ class RecipesPanel extends HTMLElement {
           ${option(null, t.useDefault(this._listName(def)), !own)}
           ${lists.map((e) => option(e, this._listName(e), own === e)).join("")}
         </div>
+        <h2 class="settings-h2">${t.tagsLabel}</h2>
+        <div class="help">${t.tagListHelp}</div>
+        <div class="sorts">${this._tagList().map((k) => `<button class="chip active" data-action="tag-remove" data-tag="${esc(k)}">${esc(this._tagName(k))} ✕</button>`).join("")}</div>
+        <div class="title-row">
+          <input id="tag-new" maxlength="24" placeholder="${t.tagAdd}" autocomplete="off">
+          <button class="primary" data-action="tag-add"><span>${t.tagAdd}</span></button>
+        </div>
         ${this._hass.user?.is_admin ? `
           <h2 class="settings-h2">${t.sidebarName}</h2>
           <div class="help">${t.sidebarHelp(esc(this._panelTitle?.def || ""))}</div>
@@ -1019,12 +1099,12 @@ class RecipesPanel extends HTMLElement {
       : "";
     return `
       <div class="detail">
-        ${r.photo_url ? `<img class="hero" src="${esc(r.photo_url)}" alt="">` : ""}
+        ${r.photo_url ? `<img class="hero" src="${esc(r.photo_url)}" alt="">` : `<div class="hero placeholder hero-ph" style="${placeholderStyle(r.title)}"><span>${esc(initials(r.title))}</span></div>`}
         <h1>${esc(r.title)}</h1>
         <div class="meta big"><ha-icon icon="mdi:account-group"></ha-icon> ${t.people(r.servings)}
           ${r.time_minutes ? `<ha-icon icon="mdi:timer-outline" class="sep-icon"></ha-icon> ${t.minutes(r.time_minutes)}` : ""}
           <ha-icon icon="mdi:chef-hat" class="sep-icon"></ha-icon> ${this._cookedLine(r)}</div>
-        ${(r.tags || []).length ? `<div class="meta big"><ha-icon icon="mdi:tag-outline"></ha-icon> ${r.tags.map((k) => t.tagNames[k]).join(", ")}</div>` : ""}
+        ${(r.tags || []).length ? `<div class="meta big"><ha-icon icon="mdi:tag-outline"></ha-icon> ${r.tags.map((k) => esc(this._tagName(k))).join(", ")}</div>` : ""}
         ${this._favNames(r) ? `<div class="meta big fav-line"><ha-icon icon="mdi:heart"></ha-icon> ${esc(t.favoriteOf(this._favNames(r)))}</div>` : ""}
         <div class="actions">
           <button class="primary wide" data-action="open-add" ${r.ingredients.length ? "" : "disabled"}>
@@ -1088,7 +1168,7 @@ class RecipesPanel extends HTMLElement {
         <label for="f-title">${t.name}</label>
         <input id="f-title" data-field="title" value="${esc(d.title)}" autocomplete="off">
         <label>${t.tagsLabel}</label>
-        <div class="sorts">${TAGS.map((k) => `<button class="chip ${(d.tags || []).includes(k) ? "active" : ""}" data-action="tag" data-tag="${k}">${t.tagNames[k]}</button>`).join("")}</div>
+        <div class="sorts">${this._tagList().map((k) => `<button class="chip ${(d.tags || []).includes(k) ? "active" : ""}" data-action="tag" data-tag="${esc(k)}">${esc(this._tagName(k))}</button>`).join("")}</div>
         <div class="two-col">
           <div><label for="f-servings">${t.servings}</label>
             <input id="f-servings" data-field="servings" type="number" min="1" max="50" inputmode="numeric" value="${esc(d.servings)}"></div>
@@ -1259,6 +1339,8 @@ const STYLE = `
   .meta { color: var(--secondary-text-color); font-size: 13px; margin-top: 4px; }
   .meta.big { font-size: 15px; display: flex; align-items: center; gap: 6px; --mdc-icon-size: 20px; }
   .detail { max-width: 900px; margin: 0 auto; }
+  .placeholder span { font-size: 2.4em; font-weight: 600; color: rgba(255,255,255,.92); letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .hero-ph { aspect-ratio: auto; height: 200px; }
   .hero { width: 100%; max-height: 420px; object-fit: cover; border-radius: var(--ha-card-border-radius, 12px); display: block; }
   h1 { font-size: 26px; font-weight: 500; margin: 16px 0 4px; }
   h2 { font-size: 18px; font-weight: 500; margin: 8px 0; }

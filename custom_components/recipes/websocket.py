@@ -8,7 +8,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
-from .const import MAX_SERVINGS, TAGS
+from .const import MAX_SERVINGS
 from .panel import async_register_panel, default_title
 from .scaling import format_ingredient, scale_ingredients
 from .services import async_import, fire_cooked
@@ -48,6 +48,7 @@ async def ws_list(hass, connection, msg) -> None:
             "default_shopping_list": data.shopping_list,
             "planned": data.store.planned_info(),
             "panel_title": data.store.panel_title,
+            "tags": data.store.tags,
             "users": await _user_names(hass),
             "user_id": connection.user.id,
             "default_panel_title": default_title(hass),
@@ -91,7 +92,7 @@ async def ws_set_list(hass, connection, msg) -> None:
         vol.Optional("cooked_count"): vol.All(int, vol.Range(min=0)),
         vol.Optional("time_minutes"): vol.Any(None, vol.All(int, vol.Range(min=0, max=1440))),
         vol.Optional("last_cooked"): vol.Any(None, str),
-        vol.Optional("tags"): [vol.In(TAGS)],
+        vol.Optional("tags"): [str],
     }
 )
 @websocket_api.async_response
@@ -218,7 +219,17 @@ async def ws_import(hass, connection, msg) -> None:
     connection.send_result(msg["id"], await async_import(hass, msg["recipes"], msg["replace"]))
 
 
+@websocket_api.websocket_command({vol.Required("type"): "recipes/set_tags", vol.Required("tags"): [str]})
+@websocket_api.async_response
+@_handle_errors
+async def ws_set_tags(hass, connection, msg) -> None:
+    """Fork: replace the tag list."""
+    store = _data(hass).store
+    await store.async_set_tags(msg["tags"])
+    connection.send_result(msg["id"], {"tags": store.tags})
+
+
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
-    for command in (ws_list, ws_save, ws_delete, ws_scale, ws_add, ws_set_list, ws_plan, ws_set_panel_title, ws_favorite, ws_import):
+    for command in (ws_list, ws_save, ws_delete, ws_scale, ws_add, ws_set_list, ws_plan, ws_set_panel_title, ws_favorite, ws_import, ws_set_tags):
         websocket_api.async_register_command(hass, command)

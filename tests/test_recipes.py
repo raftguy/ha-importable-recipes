@@ -411,7 +411,7 @@ async def test_tags_and_import(hass: HomeAssistant, setup, hass_ws_client) -> No
     """Fork: meal tags and the import file."""
     resp = await call(hass, "save", {**TACOS, "tags": ["Dinner", "lunch"]})
     assert resp["recipe"]["tags"] == ["lunch", "dinner"]  # known tags, fixed order
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(Exception):  # not in the tag list
         await call(hass, "save", {"title": "X", "tags": ["brunch"]})
 
     client = await hass_ws_client(hass)
@@ -467,3 +467,24 @@ async def test_ingredient_groups(hass: HomeAssistant, setup, hass_ws_client) -> 
     await client.send_json({"id": 2, "type": "recipes/scale", "recipe_id": resp["recipe"]["id"], "servings": 2})
     scaled = (await client.receive_json())["result"]["ingredients"]
     assert scaled[0]["amount"] == "2⅔" and scaled[0]["alt"] == {"amount": "640", "unit": "ml"}
+
+
+async def test_editable_tags(hass: HomeAssistant, setup, hass_ws_client) -> None:
+    """Fork: the tag list can be changed; removed tags leave recipes, unknown import tags are dropped."""
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "recipes/set_tags", "tags": ["Dinner", "brunch", "dinner", " "]})
+    assert (await client.receive_json())["result"]["tags"] == ["dinner", "brunch"]
+    resp = await call(hass, "save", {**TACOS, "tags": ["brunch", "dinner"]})
+    assert resp["recipe"]["tags"] == ["dinner", "brunch"]
+    with pytest.raises(Exception):
+        await call(hass, "save", {"title": "X", "tags": ["lunch"]})
+    await client.send_json({"id": 2, "type": "recipes/set_tags", "tags": ["dinner"]})
+    await client.receive_json()
+    await client.send_json({"id": 3, "type": "recipes/list"})
+    res = (await client.receive_json())["result"]
+    assert res["tags"] == ["dinner"]
+    assert [r["tags"] for r in res["recipes"]] == [["dinner"]]
+    await client.send_json({"id": 4, "type": "recipes/import", "recipes": [{"title": "Soup", "tags": ["dinner", "snack"]}]})
+    assert (await client.receive_json())["result"]["created"] == ["Soup"]
+    soup = [r for r in (await call(hass, "list"))["recipes"] if r["title"] == "Soup"][0]
+    assert soup["tags"] == ["dinner"]
